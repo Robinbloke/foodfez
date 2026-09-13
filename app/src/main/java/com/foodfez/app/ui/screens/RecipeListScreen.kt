@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -68,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -101,6 +103,7 @@ fun RecipeListScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val sourceMenuMinWidth = (LocalConfiguration.current.screenWidthDp - 24).dp
     val recipes by repository.recipes.collectAsState()
     val commonTags by repository.commonTags.collectAsState()
     val tagGroups by repository.tagGroups.collectAsState()
@@ -348,7 +351,7 @@ fun RecipeListScreen(
                 ExposedDropdownMenuBox(
                     expanded = sourceMenuOpen,
                     onExpandedChange = { sourceMenuOpen = it },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1.2f)
                 ) {
                     OutlinedTextField(
                         value = selectedSource?.let { TitleDisplay.format(it, titleStyle) } ?: "All",
@@ -364,7 +367,10 @@ fun RecipeListScreen(
                     )
                     ExposedDropdownMenu(
                         expanded = sourceMenuOpen,
-                        onDismissRequest = { sourceMenuOpen = false }
+                        onDismissRequest = { sourceMenuOpen = false },
+                        modifier = Modifier
+                            .exposedDropdownSize(matchTextFieldWidth = false)
+                            .widthIn(min = sourceMenuMinWidth)
                     ) {
                         DropdownMenuItem(
                             text = { Text("All") },
@@ -391,44 +397,43 @@ fun RecipeListScreen(
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
-            }
-
-            ExposedDropdownMenuBox(
-                expanded = timeMenuOpen,
-                onExpandedChange = { timeMenuOpen = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-            ) {
-                OutlinedTextField(
-                    value = maxMinutes?.let { "Up to $it Mins" } ?: "Any time",
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Maximum time") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = timeMenuOpen) },
-                    modifier = Modifier
-                        .menuAnchor()
-                        .fillMaxWidth()
-                )
-                ExposedDropdownMenu(
+                ExposedDropdownMenuBox(
                     expanded = timeMenuOpen,
-                    onDismissRequest = { timeMenuOpen = false }
+                    onExpandedChange = { timeMenuOpen = it },
+                    modifier = Modifier.weight(1f)
                 ) {
-                    DropdownMenuItem(
-                        text = { Text("Any time") },
-                        onClick = {
-                            maxMinutes = null
-                            timeMenuOpen = false
-                        }
+                    OutlinedTextField(
+                        value = maxMinutes?.let { "Up to $it Mins" } ?: "Any time",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Max time") },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = timeMenuOpen)
+                        },
+                        modifier = Modifier
+                            .menuAnchor()
+                            .fillMaxWidth()
                     )
-                    TagUtils.TIME_FILTER_OPTIONS.forEach { minutes ->
+                    ExposedDropdownMenu(
+                        expanded = timeMenuOpen,
+                        onDismissRequest = { timeMenuOpen = false }
+                    ) {
                         DropdownMenuItem(
-                            text = { Text("Up to $minutes Mins") },
+                            text = { Text("Any time") },
                             onClick = {
-                                maxMinutes = minutes
+                                maxMinutes = null
                                 timeMenuOpen = false
                             }
                         )
+                        TagUtils.TIME_FILTER_OPTIONS.forEach { minutes ->
+                            DropdownMenuItem(
+                                text = { Text("Up to $minutes Mins") },
+                                onClick = {
+                                    maxMinutes = minutes
+                                    timeMenuOpen = false
+                                }
+                            )
+                        }
                     }
                 }
             }
