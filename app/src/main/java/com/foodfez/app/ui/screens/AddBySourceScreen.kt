@@ -1,0 +1,494 @@
+package com.foodfez.app.ui.screens
+
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import coil.compose.AsyncImage
+import com.foodfez.app.data.OcrService
+import com.foodfez.app.data.RecipeParser
+import com.foodfez.app.data.RecipeRepository
+import com.foodfez.app.data.TagUtils
+import kotlinx.coroutines.launch
+import java.io.File
+
+private enum class SourceAddStep {
+    SourcePhoto,
+    ConfirmSource,
+    RecipePage,
+    FoodPic
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddBySourceScreen(
+    repository: RecipeRepository,
+    ocrService: OcrService,
+    onDone: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val commonTags by repository.commonTags.collectAsState()
+
+    var step by remember { mutableStateOf(SourceAddStep.SourcePhoto) }
+    var sourceName by remember { mutableStateOf("") }
+    var sourceId by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf("Scan a source picture (book cover, blog title page, etc.).") }
+    var busy by remember { mutableStateOf(false) }
+    var pairIndex by remember { mutableIntStateOf(1) }
+    var addedCount by remember { mutableIntStateOf(0) }
+
+    var recipeUri by remember { mutableStateOf<Uri?>(null) }
+    var recipeText by remember { mutableStateOf("") }
+    var recipeName by remember { mutableStateOf("") }
+    var recipePage by remember { mutableStateOf("") }
+    var recipeTags by remember { mutableStateOf(listOf<String>()) }
+    var foodPicUri by remember { mutableStateOf<Uri?>(null) }
+    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var cameraTarget by remember { mutableStateOf("source") }
+
+    fun readClipboardImage(): Bitmap? {
+        val clipboard = ContextCompat.getSystemService(context, ClipboardManager::class.java) ?: return null
+        val clip = clipboard.primaryClip ?: return null
+        if (clip.itemCount == 0) return null
+        val uri = clip.getItemAt(0).uri ?: return null
+        return runCatching { ocrService.loadBitmap(uri) }.getOrNull()
+    }
+
+    fun processSource(uri: Uri) {
+        scope.launch {
+            busy = true
+            status = "Reading source…"
+            runCatching {
+                val text = ocrService.extractText(uri)
+                // Persist cover immediately so backup always has the file.
+                val guessed = RecipeParser.parseSourceName(text).ifBlank { "Source" }
+                val entry = repository.ensureSource(guessed, uri)
+                sourceId = entry.id
+                sourceName = entry.name
+                step = SourceAddStep.ConfirmSource
+                status = "Confirm the source name, then add recipe pages."
+            }.onFailure {
+                status = "Could not read source: ${it.message}"
+            }
+            busy = false
+        }
+    }
+
+    fun processSourceBitmap(bitmap: Bitmap) {
+        scope.launch {
+            busy = true
+            status = "Reading source…"
+            runCatching {
+                val text = ocrService.extractText(bitmap)
+                val dir = File(context.cacheDir, "camera").also { it.mkdirs() }
+                val file = File(dir, "source_${System.currentTimeMillis()}.jpg")
+                file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                val uri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    file
+                )
+                val guessed = RecipeParser.parseSourceName(text).ifBlank { "Source" }
+                val entry = repository.ensureSource(guessed, uri)
+                sourceId = entry.id
+                sourceName = entry.name
+                step = SourceAddStep.ConfirmSource
+                status = "Confirm the source name, then add recipe pages."
+            }.onFailure {
+                status = "Could not read source: ${it.message}"
+            }
+            busy = false
+        }
+    }
+
+    fun processRecipe(uri: Uri) {
+        scope.launch {
+            busy = true
+            status = "Reading recipe page…"
+            runCatching {
+                val text = ocrService.extractText(uri)
+                val parsed = RecipeParser.parse(text, commonTags, sourceName)
+                recipeUri = uri
+                recipeText = text
+                recipeName = parsed.name
+                recipePage = parsed.reference
+                recipeTags = TagUtils.normalizeTags(parsed.tags)
+                foodPicUri = null
+                step = SourceAddStep.FoodPic
+                status = "Add a food picture for this recipe, or skip it."
+            }.onFailure {
+                status = "Could not read recipe page: ${it.message}"
+            }
+            busy = false
+        }
+    }
+
+    fun saveCurrentPair(withFood: Boolean) {
+        val pageUri = recipeUri ?: return
+        scope.launch {
+            busy = true
+            status = "Saving recipe…"
+            runCatching {
+                val parsed = com.foodfez.app.data.ParsedRecipe(
+                    name = recipeName.trim().ifBlank { "Untitled recipe" },
+                    source = sourceName.trim(),
+                    reference = recipePage.trim(),
+                    fullText = recipeText,
+                    tags = recipeTags
+                )
+                repository.importFromUri(
+                    uri = pageUri,
+                    ocrText = recipeText,
+                    parsed = parsed,
+                    selectedTags = recipeTags,
+                    foodPicUri = if (withFood) foodPicUri else null
+                )
+                addedCount++
+                pairIndex++
+                recipeUri = null
+                foodPicUri = null
+                recipeText = ""
+                recipeName = ""
+                recipePage = ""
+                recipeTags = emptyList()
+                step = SourceAddStep.RecipePage
+                status = "Saved. Next recipe page (#$pairIndex), or finish."
+            }.onFailure {
+                status = "Save failed: ${it.message}"
+            }
+            busy = false
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        when (step) {
+            SourceAddStep.SourcePhoto -> processSource(uri)
+            SourceAddStep.RecipePage -> processRecipe(uri)
+            SourceAddStep.FoodPic -> {
+                foodPicUri = uri
+                status = "Food picture ready — save this pair."
+            }
+            else -> Unit
+        }
+    }
+
+    val takePicture = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = cameraUri
+        if (!success || uri == null) {
+            status = "Camera capture cancelled."
+            return@rememberLauncherForActivityResult
+        }
+        when (cameraTarget) {
+            "source" -> processSource(uri)
+            "recipe" -> processRecipe(uri)
+            "food" -> {
+                foodPicUri = uri
+                status = "Food picture ready — save this pair."
+            }
+        }
+    }
+
+    fun launchCamera(target: String) {
+        runCatching {
+            cameraTarget = target
+            val uri = createCameraUri(context)
+            cameraUri = uri
+            takePicture.launch(uri)
+        }.onFailure {
+            Toast.makeText(context, "Camera error: ${it.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun launchPicker() {
+        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Add by source") },
+                navigationIcon = {
+                    IconButton(onClick = onCancel) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(status, style = MaterialTheme.typography.bodyMedium)
+            if (sourceName.isNotBlank() && step != SourceAddStep.SourcePhoto) {
+                Text(
+                    "Source: $sourceName · added $addedCount",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+            if (busy) {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+            }
+
+            when (step) {
+                SourceAddStep.SourcePhoto -> {
+                    ImageSourceButtons(
+                        enabled = !busy,
+                        onPick = { launchPicker() },
+                        onCamera = { launchCamera("source") },
+                        onPaste = {
+                            val bmp = readClipboardImage()
+                            if (bmp == null) {
+                                Toast.makeText(context, "No image on clipboard", Toast.LENGTH_SHORT).show()
+                            } else {
+                                processSourceBitmap(bmp)
+                            }
+                        }
+                    )
+                }
+
+                SourceAddStep.ConfirmSource -> {
+                    OutlinedTextField(
+                        value = sourceName,
+                        onValueChange = { sourceName = it },
+                        label = { Text("Source name") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Button(
+                        onClick = {
+                            if (sourceName.isBlank()) {
+                                Toast.makeText(context, "Enter a source name", Toast.LENGTH_SHORT).show()
+                            } else {
+                                runCatching {
+                                    val id = sourceId
+                                    if (id != null) {
+                                        repository.updateSource(id, sourceName)
+                                    } else {
+                                        repository.ensureSource(sourceName)
+                                    }
+                                }.onFailure {
+                                    Toast.makeText(
+                                        context,
+                                        "Could not save source: ${it.message}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    return@Button
+                                }
+                                step = SourceAddStep.RecipePage
+                                status = "Scan recipe page #$pairIndex (or skip / finish)."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy
+                    ) { Text("Continue to recipes") }
+                }
+
+                SourceAddStep.RecipePage -> {
+                    Text("Recipe page #$pairIndex", style = MaterialTheme.typography.titleMedium)
+                    ImageSourceButtons(
+                        enabled = !busy,
+                        onPick = { launchPicker() },
+                        onCamera = { launchCamera("recipe") },
+                        onPaste = {
+                            val bmp = readClipboardImage()
+                            if (bmp == null) {
+                                Toast.makeText(context, "No image on clipboard", Toast.LENGTH_SHORT).show()
+                            } else {
+                                val dir = File(context.cacheDir, "camera").also { it.mkdirs() }
+                                val file = File(dir, "paste_${System.currentTimeMillis()}.jpg")
+                                file.outputStream().use {
+                                    bmp.compress(Bitmap.CompressFormat.JPEG, 92, it)
+                                }
+                                val uri = FileProvider.getUriForFile(
+                                    context,
+                                    "${context.packageName}.fileprovider",
+                                    file
+                                )
+                                processRecipe(uri)
+                            }
+                        }
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            pairIndex++
+                            status = "Skipped. Next recipe page (#$pairIndex)."
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Skip this page") }
+                    Button(
+                        onClick = onDone,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (addedCount == 0) "Finish" else "Finish ($addedCount saved)") }
+                }
+
+                SourceAddStep.FoodPic -> {
+                    Text(recipeName, style = MaterialTheme.typography.titleMedium)
+                    if (recipePage.isNotBlank()) {
+                        Text("Page $recipePage", style = MaterialTheme.typography.bodySmall)
+                    }
+                    recipeUri?.let { uri ->
+                        AsyncImage(
+                            model = uri,
+                            contentDescription = "Recipe page",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(160.dp)
+                        )
+                    }
+                    OutlinedTextField(
+                        value = recipeName,
+                        onValueChange = { recipeName = it },
+                        label = { Text("Name") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = recipePage,
+                        onValueChange = { recipePage = it },
+                        label = { Text("Page number") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Text("Food picture", style = MaterialTheme.typography.titleSmall)
+                    if (foodPicUri != null) {
+                        AsyncImage(
+                            model = foodPicUri,
+                            contentDescription = "Food picture",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(140.dp)
+                        )
+                    }
+                    ImageSourceButtons(
+                        enabled = !busy,
+                        onPick = { launchPicker() },
+                        onCamera = { launchCamera("food") },
+                        onPaste = {
+                            val bmp = readClipboardImage()
+                            if (bmp == null) {
+                                Toast.makeText(context, "No image on clipboard", Toast.LENGTH_SHORT).show()
+                            } else {
+                                val dir = File(context.cacheDir, "camera").also { it.mkdirs() }
+                                val file = File(dir, "food_paste_${System.currentTimeMillis()}.jpg")
+                                file.outputStream().use {
+                                    bmp.compress(Bitmap.CompressFormat.JPEG, 92, it)
+                                }
+                                foodPicUri = FileProvider.getUriForFile(
+                                    context,
+                                    "${context.packageName}.fileprovider",
+                                    file
+                                )
+                                status = "Food picture ready — save this pair."
+                            }
+                        }
+                    )
+                    Button(
+                        onClick = { saveCurrentPair(withFood = foodPicUri != null) },
+                        enabled = !busy && recipeUri != null,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (foodPicUri != null) "Save recipe + food pic" else "Save recipe (no food pic)")
+                    }
+                    OutlinedButton(
+                        onClick = { saveCurrentPair(withFood = false) },
+                        enabled = !busy && recipeUri != null,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Skip food picture and save") }
+                    OutlinedButton(
+                        onClick = {
+                            recipeUri = null
+                            foodPicUri = null
+                            step = SourceAddStep.RecipePage
+                            status = "Discarded pair. Scan recipe page #$pairIndex."
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Discard this pair") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageSourceButtons(
+    enabled: Boolean,
+    onPick: () -> Unit,
+    onCamera: () -> Unit,
+    onPaste: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = onPick, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            Text("Choose picture")
+        }
+        OutlinedButton(onClick = onCamera, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            Text("Camera")
+        }
+        OutlinedButton(onClick = onPaste, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            Text("Paste from clipboard")
+        }
+    }
+}
+
+private fun createCameraUri(context: Context): Uri {
+    val dir = File(context.cacheDir, "camera").also { it.mkdirs() }
+    val file = File(dir, "capture_${System.currentTimeMillis()}.jpg")
+    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+}

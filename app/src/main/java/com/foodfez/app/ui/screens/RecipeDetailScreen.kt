@@ -1,0 +1,402 @@
+package com.foodfez.app.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.foodfez.app.data.Recipe
+import com.foodfez.app.data.RecipeRepository
+import com.foodfez.app.data.TagUtils
+import com.foodfez.app.data.TitleDisplay
+import kotlinx.coroutines.launch
+
+private enum class RecipeViewMode { Image, Meta }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RecipeDetailScreen(
+    recipeId: String,
+    repository: RecipeRepository,
+    onBack: () -> Unit
+) {
+    val recipes by repository.recipes.collectAsState()
+    val commonTags by repository.commonTags.collectAsState()
+    val titleStyle by repository.titleDisplayStyle.collectAsState()
+    val recipe = recipes.find { it.id == recipeId }
+    val scope = rememberCoroutineScope()
+
+    if (recipe == null) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("Recipe") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                )
+            }
+        ) { padding ->
+            Text("Recipe not found", modifier = Modifier.padding(padding).padding(16.dp))
+        }
+        return
+    }
+
+    var viewMode by remember { mutableStateOf(RecipeViewMode.Image) }
+    var name by remember(recipe.id, recipe.updatedAt) { mutableStateOf(recipe.name) }
+    var source by remember(recipe.id, recipe.updatedAt) { mutableStateOf(recipe.source) }
+    var reference by remember(recipe.id, recipe.updatedAt) { mutableStateOf(recipe.reference) }
+    var fullText by remember(recipe.id, recipe.updatedAt) { mutableStateOf(recipe.fullText) }
+    var selectedTags by remember(recipe.id, recipe.updatedAt) {
+        mutableStateOf(recipe.effectiveTags().toSet())
+    }
+    var draftTag by remember { mutableStateOf("") }
+    var foodPicUri by remember { mutableStateOf<Uri?>(null) }
+    var clearFoodPic by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    val foodPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            foodPicUri = uri
+            clearFoodPic = false
+        }
+    }
+
+    val foodPreview = when {
+        foodPicUri != null -> foodPicUri
+        !clearFoodPic -> repository.foodPicFileFor(recipe)
+        else -> null
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        TitleDisplay.format(name.ifBlank { "Recipe" }, titleStyle)
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            viewMode = if (viewMode == RecipeViewMode.Image) {
+                                RecipeViewMode.Meta
+                            } else {
+                                RecipeViewMode.Image
+                            }
+                        }
+                    ) {
+                        if (viewMode == RecipeViewMode.Image) {
+                            Icon(Icons.AutoMirrored.Filled.Article, contentDescription = "Show text and metadata")
+                        } else {
+                            Icon(Icons.Default.Image, contentDescription = "Show recipe image")
+                        }
+                    }
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete recipe")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        when (viewMode) {
+            RecipeViewMode.Image -> {
+                ZoomableRecipeImage(
+                    recipe = recipe,
+                    imageFile = repository.imageFileFor(recipe),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                )
+            }
+            RecipeViewMode.Meta -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(16.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Food picture (list thumbnail)", style = MaterialTheme.typography.titleSmall)
+                    if (foodPreview != null) {
+                        AsyncImage(
+                            model = foodPreview,
+                            contentDescription = "Food picture",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(160.dp)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                foodPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
+                        ) {
+                            Text(if (foodPreview == null) "Add food picture" else "Change food picture")
+                        }
+                        if (foodPreview != null) {
+                            TextButton(
+                                onClick = {
+                                    foodPicUri = null
+                                    clearFoodPic = true
+                                }
+                            ) { Text("Remove") }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Name") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = source,
+                        onValueChange = { source = it },
+                        label = { Text("Source (book, blog, or free text)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = reference,
+                        onValueChange = { reference = it },
+                        label = { Text("Page number") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Text("Tags", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Edits are stored in custom tags so rescans keep them.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val allTags = TagUtils.normalizeTags(
+                        commonTags + recipe.tags + recipe.customTags + selectedTags
+                    )
+                    allTags.chunked(3).forEach { rowTags ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowTags.forEach { tag ->
+                                FilterChip(
+                                    selected = TagUtils.containsTag(selectedTags, tag),
+                                    onClick = {
+                                        selectedTags = if (TagUtils.containsTag(selectedTags, tag)) {
+                                            selectedTags.filterNot {
+                                                it.equals(tag, ignoreCase = true)
+                                            }.toSet()
+                                        } else {
+                                            TagUtils.normalizeTags(selectedTags + tag).toSet()
+                                        }
+                                    },
+                                    label = { Text(tag) }
+                                )
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = draftTag,
+                            onValueChange = { draftTag = it },
+                            label = { Text("Add tag") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        TextButton(
+                            onClick = {
+                                val value = TagUtils.normalizeTag(draftTag)
+                                if (value.isNotEmpty()) {
+                                    selectedTags = TagUtils.normalizeTags(selectedTags + value).toSet()
+                                    draftTag = ""
+                                }
+                            }
+                        ) { Text("Add") }
+                    }
+                    if (recipe.customTags.isNotEmpty()) {
+                        Text(
+                            "Custom tags: ${recipe.customTags.joinToString(", ")}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    OutlinedTextField(
+                        value = fullText,
+                        onValueChange = { fullText = it },
+                        label = { Text("Full text") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp)
+                    )
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                repository.updateRecipe(
+                                    recipe.withSelectedTags(selectedTags).copy(
+                                        name = name.trim().ifBlank { "Untitled recipe" },
+                                        source = source.trim(),
+                                        reference = reference.trim(),
+                                        fullText = fullText
+                                    )
+                                )
+                                when {
+                                    clearFoodPic -> repository.clearFoodPic(recipe.id)
+                                    foodPicUri != null ->
+                                        repository.setFoodPic(recipe.id, foodPicUri!!)
+                                }
+                                onBack()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Save changes")
+                    }
+
+                    OutlinedButton(
+                        onClick = { confirmDelete = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Delete recipe", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete recipe?") },
+            text = {
+                Text("This deletes the recipe item, page picture, food picture, and metadata.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        repository.deleteRecipe(recipe)
+                        confirmDelete = false
+                        onBack()
+                    }
+                ) { Text("Delete recipe") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ZoomableRecipeImage(
+    recipe: Recipe,
+    imageFile: java.io.File,
+    modifier: Modifier = Modifier
+) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+
+    Box(
+        modifier = modifier
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    val newScale = (scale * zoom).coerceIn(1f, 6f)
+                    scale = newScale
+                    offset = if (newScale == 1f) {
+                        Offset.Zero
+                    } else {
+                        offset + pan
+                    }
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        scale = 1f
+                        offset = Offset.Zero
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        AsyncImage(
+            model = imageFile,
+            contentDescription = recipe.name,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(
+                    scaleX = scale,
+                    scaleY = scale,
+                    translationX = offset.x,
+                    translationY = offset.y
+                )
+        )
+        Text(
+            text = "Pinch to zoom · double-tap to reset",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.7f),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(12.dp)
+        )
+    }
+}

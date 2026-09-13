@@ -1,0 +1,602 @@
+package com.foodfez.app.ui.screens
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.foodfez.app.data.OcrService
+import com.foodfez.app.data.Recipe
+import com.foodfez.app.data.RecipeRepository
+import com.foodfez.app.data.TagUtils
+import com.foodfez.app.data.TitleDisplay
+import com.foodfez.app.data.TitleDisplayStyle
+import com.foodfez.app.ui.components.EditRecipeMetaDialog
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RecipeListScreen(
+    repository: RecipeRepository,
+    ocrService: OcrService,
+    onAdd: () -> Unit,
+    onAddBySource: () -> Unit,
+    onOpen: (String) -> Unit,
+    onManageTags: () -> Unit,
+    onSources: () -> Unit,
+    onOptions: () -> Unit,
+    onHelp: () -> Unit,
+    onAbout: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val recipes by repository.recipes.collectAsState()
+    val commonTags by repository.commonTags.collectAsState()
+    val titleStyle by repository.titleDisplayStyle.collectAsState()
+    var selectedTags by remember { mutableStateOf(setOf<String>()) }
+    var favouritesOnly by remember { mutableStateOf(false) }
+    var selectedSource by remember { mutableStateOf<String?>(null) }
+    var maxMinutes by remember { mutableStateOf<Int?>(null) }
+    var sourceMenuOpen by remember { mutableStateOf(false) }
+    var timeMenuOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var editingRecipe by remember { mutableStateOf<Recipe?>(null) }
+    var rescanning by remember { mutableStateOf(false) }
+    var addChooserOpen by remember { mutableStateOf(false) }
+    var backupBusy by remember { mutableStateOf(false) }
+
+    val backupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            backupBusy = true
+            runCatching {
+                repository.backupRestore().createBackup(uri)
+            }.onSuccess {
+                Toast.makeText(context, "Backup saved", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, "Backup failed: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+            backupBusy = false
+        }
+    }
+
+    val restoreLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            backupBusy = true
+            runCatching {
+                repository.backupRestore().restoreBackup(uri)
+            }.onSuccess {
+                Toast.makeText(context, "Restore complete", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, "Restore failed: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+            backupBusy = false
+        }
+    }
+
+    val filtered = remember(recipes, selectedTags, favouritesOnly, selectedSource, maxMinutes) {
+        recipes.filter { recipe ->
+            val effective = recipe.effectiveTags()
+            val favOk = !favouritesOnly || recipe.favourite
+            val tagsOk = selectedTags.isEmpty() ||
+                selectedTags.all { tag -> TagUtils.containsTag(effective, tag) }
+            val sourceOk = selectedSource == null ||
+                recipe.source.equals(selectedSource, ignoreCase = true)
+            val timeOk = maxMinutes == null || run {
+                val minutes = TagUtils.recipeMinutes(effective)
+                minutes != null && minutes <= maxMinutes!!
+            }
+            favOk && tagsOk && sourceOk && timeOk
+        }
+    }
+    val sourceOptions = remember(recipes) { repository.knownSources() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Food Fez") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                actions = {
+                    IconButton(onClick = onHelp) {
+                        Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Help")
+                    }
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "More")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Manage tags") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Label, null) },
+                            onClick = {
+                                menuOpen = false
+                                onManageTags()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Rescan") },
+                            leadingIcon = { Icon(Icons.Default.Refresh, null) },
+                            enabled = !rescanning && recipes.isNotEmpty(),
+                            onClick = {
+                                menuOpen = false
+                                scope.launch {
+                                    rescanning = true
+                                    val count = runCatching {
+                                        repository.rescanAll(ocrService)
+                                    }.getOrElse {
+                                        Toast.makeText(
+                                            context,
+                                            "Rescan failed: ${it.message}",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                        0
+                                    }
+                                    rescanning = false
+                                    Toast.makeText(
+                                        context,
+                                        "Rescanned $count recipe(s). Custom tags kept.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Backup") },
+                            leadingIcon = { Icon(Icons.Default.Backup, null) },
+                            enabled = !backupBusy,
+                            onClick = {
+                                menuOpen = false
+                                val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                                backupLauncher.launch("foodfez-backup-$stamp.zip")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Restore") },
+                            leadingIcon = { Icon(Icons.Default.Restore, null) },
+                            enabled = !backupBusy,
+                            onClick = {
+                                menuOpen = false
+                                restoreLauncher.launch(arrayOf("application/zip", "*/*"))
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Options") },
+                            leadingIcon = { Icon(Icons.Default.Settings, null) },
+                            onClick = {
+                                menuOpen = false
+                                onOptions()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Help") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, null) },
+                            onClick = {
+                                menuOpen = false
+                                onHelp()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("About") },
+                            leadingIcon = { Icon(Icons.Default.Info, null) },
+                            onClick = {
+                                menuOpen = false
+                                onAbout()
+                            }
+                        )
+                    }
+                }
+            )
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = { addChooserOpen = true }) {
+                Icon(Icons.Default.Add, contentDescription = "Add recipe")
+            }
+        }
+    ) { padding ->
+        if (addChooserOpen) {
+            AlertDialog(
+                onDismissRequest = { addChooserOpen = false },
+                title = { Text("Add") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Single recipe, or multiple pages from one source.")
+                        TextButton(
+                            onClick = {
+                                addChooserOpen = false
+                                onAdd()
+                            }
+                        ) { Text("Add recipe") }
+                        TextButton(
+                            onClick = {
+                                addChooserOpen = false
+                                onAddBySource()
+                            }
+                        ) { Text("Add by source") }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { addChooserOpen = false }) { Text("Cancel") }
+                }
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            if (rescanning) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    Text("Rescanning recipes…")
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ExposedDropdownMenuBox(
+                    expanded = sourceMenuOpen,
+                    onExpandedChange = { sourceMenuOpen = it },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    OutlinedTextField(
+                        value = selectedSource?.let { TitleDisplay.format(it, titleStyle) } ?: "All",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Source") },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = sourceMenuOpen)
+                        },
+                        modifier = Modifier
+                            .menuAnchor()
+                            .fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(
+                        expanded = sourceMenuOpen,
+                        onDismissRequest = { sourceMenuOpen = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("All") },
+                            onClick = {
+                                selectedSource = null
+                                sourceMenuOpen = false
+                            }
+                        )
+                        sourceOptions.forEach { source ->
+                            DropdownMenuItem(
+                                text = { Text(TitleDisplay.format(source, titleStyle)) },
+                                onClick = {
+                                    selectedSource = source
+                                    sourceMenuOpen = false
+                                }
+                            )
+                        }
+                    }
+                }
+                IconButton(onClick = onSources) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.MenuBook,
+                        contentDescription = "Manage sources",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            ExposedDropdownMenuBox(
+                expanded = timeMenuOpen,
+                onExpandedChange = { timeMenuOpen = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                OutlinedTextField(
+                    value = maxMinutes?.let { "Up to $it Mins" } ?: "Any time",
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Maximum time") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = timeMenuOpen) },
+                    modifier = Modifier
+                        .menuAnchor()
+                        .fillMaxWidth()
+                )
+                ExposedDropdownMenu(
+                    expanded = timeMenuOpen,
+                    onDismissRequest = { timeMenuOpen = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Any time") },
+                        onClick = {
+                            maxMinutes = null
+                            timeMenuOpen = false
+                        }
+                    )
+                    TagUtils.TIME_FILTER_OPTIONS.forEach { minutes ->
+                        DropdownMenuItem(
+                            text = { Text("Up to $minutes Mins") },
+                            onClick = {
+                                maxMinutes = minutes
+                                timeMenuOpen = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                    FilterChip(
+                        selected = favouritesOnly,
+                        onClick = { favouritesOnly = !favouritesOnly },
+                        label = {
+                            Icon(
+                                imageVector = if (favouritesOnly) {
+                                    Icons.Default.Favorite
+                                } else {
+                                    Icons.Default.FavoriteBorder
+                                },
+                                contentDescription = "Favourites",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                            selectedLabelColor = MaterialTheme.colorScheme.primary,
+                            selectedLeadingIconColor = Color(0xFFC23B22)
+                        )
+                    )
+                    commonTags.forEach { tag ->
+                        val selected = TagUtils.containsTag(selectedTags, tag)
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                selectedTags = if (selected) {
+                                    selectedTags.filterNot { it.equals(tag, ignoreCase = true) }.toSet()
+                                } else {
+                                    TagUtils.normalizeTags(selectedTags + tag).toSet()
+                                }
+                            },
+                            label = { Text(tag) }
+                        )
+                    }
+            }
+
+            if (filtered.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (recipes.isEmpty()) {
+                            "No recipes yet.\nAdd a picture to get started."
+                        } else {
+                            "No recipes match the selected filters."
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(filtered, key = { it.id }) { recipe ->
+                        RecipeCard(
+                            recipe = recipe,
+                            imageFile = repository.listImageFileFor(recipe),
+                            titleStyle = titleStyle,
+                            onClick = { onOpen(recipe.id) },
+                            onEdit = { editingRecipe = recipe },
+                            onToggleFavourite = { repository.toggleFavourite(recipe.id) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    editingRecipe?.let { recipe ->
+        EditRecipeMetaDialog(
+            recipe = recipe,
+            repository = repository,
+            commonTags = commonTags,
+            onDismiss = { editingRecipe = null },
+            onSave = { result ->
+                scope.launch {
+                    repository.updateRecipeMeta(
+                        recipe.id,
+                        result.name,
+                        result.source,
+                        result.reference,
+                        result.selectedTags
+                    )
+                    when {
+                        result.clearFoodPic -> repository.clearFoodPic(recipe.id)
+                        result.foodPicUri != null -> repository.setFoodPic(recipe.id, result.foodPicUri)
+                    }
+                    editingRecipe = null
+                }
+            },
+            onDelete = {
+                repository.deleteRecipe(recipe)
+                editingRecipe = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun RecipeCard(
+    recipe: Recipe,
+    imageFile: java.io.File,
+    titleStyle: TitleDisplayStyle,
+    onClick: () -> Unit,
+    onEdit: () -> Unit,
+    onToggleFavourite: () -> Unit
+) {
+    val tags = recipe.effectiveTags()
+    val displayName = TitleDisplay.format(recipe.name, titleStyle)
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            AsyncImage(
+                model = imageFile,
+                contentDescription = displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (recipe.displayReferenceLine(titleStyle).isNotBlank()) {
+                    Text(
+                        text = recipe.displayReferenceLine(titleStyle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (tags.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = tags.joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Default.Settings, contentDescription = "Edit title and tags")
+                }
+                IconButton(onClick = onToggleFavourite) {
+                    Icon(
+                        imageVector = if (recipe.favourite) {
+                            Icons.Default.Favorite
+                        } else {
+                            Icons.Default.FavoriteBorder
+                        },
+                        contentDescription = if (recipe.favourite) {
+                            "Remove from favourites"
+                        } else {
+                            "Add to favourites"
+                        },
+                        tint = if (recipe.favourite) {
+                            Color(0xFFC23B22)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+        }
+    }
+}

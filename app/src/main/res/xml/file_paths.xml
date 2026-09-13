@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="camera_cache" path="camera/" />
+    <files-path name="foodfez" path="FoodFez/" />
+    <external-files-path name="foodfez_external" path="Documents/FoodFez/" />
+    <external-path name="documents_foodfez" path="Documents/FoodFez/" />
+    <external-files-path name="food_pic" path="Documents/FoodFez/food-pic/" />
+    <external-files-path name="source_pic" path="Documents/FoodFez/source-pic/" />
+</paths>

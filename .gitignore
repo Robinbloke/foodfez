@@ -1,0 +1,38 @@
+# Built / generated
+*.iml
+.gradle/
+build/
+app/build/
+captures/
+.cxx/
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+bin/
+gen/
+out/
+*.log
+
+# Local machine / IDE
+local.properties
+.idea/
+*.iws
+*.ipr
+.DS_Store
+*.swp
+*~
+
+# Kotlin / Android Studio
+.kotlin/
+.externalNativeBuild/
+.navigation/
+
+# Signing / secrets
+*.jks
+*.keystore
+*.pem
+
+# Sample / non-source media (keep app resources)
+/foods/

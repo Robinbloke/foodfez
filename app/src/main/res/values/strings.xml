@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Food Fez</string>
+    <string name="add_recipe">Add recipe</string>
+    <string name="help">Help</string>
+    <string name="manage_tags">Manage tags</string>
+    <string name="pick_image">Choose picture</string>
+    <string name="paste_image">Paste from clipboard</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="filter_tags">Filter by tags</string>
+    <string name="no_recipes">No recipes yet.\nAdd a picture to get started.</string>
+    <string name="ocr_working">Reading text from picture…</string>
+    <string name="clipboard_empty">No image found on the clipboard</string>
+    <string name="storage_hint">Recipes are stored in Documents/FoodFez</string>
+</resources>

@@ -1,0 +1,566 @@
+package com.foodfez.app.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Environment
+import com.google.gson.Gson
+import com.google.gson.GsonBuilder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+
+/**
+ * Stores recipes under Documents/FoodFez when possible, otherwise app external files.
+ *
+ * Layout:
+ *   FoodFez/
+ *     recipes/<id>.jpg          — recipe page / OCR source
+ *     recipes/<id>.json
+ *     food-pic/<id>.jpg         — dish photo for list thumbnails
+ *     source-pic/<id>.jpg       — source cover / icon images
+ *     config/common_tags.json
+ *     config/sources.json
+ *     config/options.json
+ */
+class RecipeRepository(private val context: Context) {
+
+    private val gson: Gson = GsonBuilder().setPrettyPrinting().create()
+    private val _recipes = MutableStateFlow<List<Recipe>>(emptyList())
+    val recipes: StateFlow<List<Recipe>> = _recipes.asStateFlow()
+
+    private val _commonTags = MutableStateFlow(DEFAULT_COMMON_TAGS)
+    val commonTags: StateFlow<List<String>> = _commonTags.asStateFlow()
+
+    private val _sources = MutableStateFlow<List<SourceEntry>>(emptyList())
+    val sources: StateFlow<List<SourceEntry>> = _sources.asStateFlow()
+
+    private val _titleDisplayStyle = MutableStateFlow(TitleDisplayStyle.AS_ENTERED)
+    val titleDisplayStyle: StateFlow<TitleDisplayStyle> = _titleDisplayStyle.asStateFlow()
+
+    val rootDir: File by lazy { resolveRootDir() }
+
+    private fun recipesDir(): File = File(rootDir, "recipes").also { it.mkdirs() }
+    private fun foodPicDir(): File = File(rootDir, "food-pic").also { it.mkdirs() }
+    private fun sourcePicDir(): File = File(rootDir, "source-pic").also { it.mkdirs() }
+    private fun configDir(): File = File(rootDir, "config").also { it.mkdirs() }
+    private fun tagsFile(): File = File(configDir(), "common_tags.json")
+    private fun sourcesFile(): File = File(configDir(), "sources.json")
+    private fun optionsFile(): File = File(configDir(), "options.json")
+
+    fun initialize() {
+        rootDir.mkdirs()
+        recipesDir()
+        foodPicDir()
+        sourcePicDir()
+        configDir()
+        loadCommonTags()
+        loadSources()
+        loadOptions()
+        reloadRecipes()
+    }
+
+    private fun resolveRootDir(): File {
+        val publicDocs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+        val publicRoot = File(publicDocs, "FoodFez")
+        return try {
+            if ((publicRoot.exists() || publicRoot.mkdirs()) && publicRoot.canWrite()) {
+                publicRoot
+            } else {
+                fallbackRoot()
+            }
+        } catch (_: SecurityException) {
+            fallbackRoot()
+        }
+    }
+
+    private fun fallbackRoot(): File {
+        val external = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+        val base = external ?: context.filesDir
+        return File(base, "FoodFez").also { it.mkdirs() }
+    }
+
+    fun storagePathDescription(): String = rootDir.absolutePath
+
+    fun reloadRecipes() {
+        recipesDir()
+        foodPicDir()
+        val loaded = recipesDir()
+            .listFiles { file -> file.extension.equals("json", ignoreCase = true) }
+            ?.mapNotNull { file ->
+                runCatching {
+                    val raw = gson.fromJson(file.readText(), Recipe::class.java) ?: return@runCatching null
+                    val normalized = raw.normalized()
+                    if (normalized != raw) {
+                        writeRecipe(normalized)
+                    }
+                    normalized
+                }.getOrNull()
+            }
+            ?.sortedByDescending { it.updatedAt }
+            .orEmpty()
+        _recipes.value = loaded
+        syncSourcesFromRecipes()
+    }
+
+    private fun loadOptions() {
+        val file = optionsFile()
+        if (!file.exists()) {
+            _titleDisplayStyle.value = TitleDisplayStyle.AS_ENTERED
+            return
+        }
+        val config = runCatching {
+            gson.fromJson(file.readText(), AppOptionsConfig::class.java)
+        }.getOrNull()
+        _titleDisplayStyle.value = TitleDisplayStyle.fromId(config?.titleDisplayStyle)
+    }
+
+    fun setTitleDisplayStyle(style: TitleDisplayStyle) {
+        _titleDisplayStyle.value = style
+        optionsFile().writeText(
+            gson.toJson(AppOptionsConfig(titleDisplayStyle = style.id))
+        )
+    }
+
+    private fun loadSources() {
+        sourcePicDir()
+        val file = sourcesFile()
+        if (!file.exists()) {
+            _sources.value = emptyList()
+            return
+        }
+        val config = runCatching {
+            gson.fromJson(file.readText(), SourcesConfig::class.java)
+        }.getOrNull()
+        _sources.value = config?.sources
+            ?.map { it.copy(name = it.name.trim()) }
+            ?.filter { it.name.isNotEmpty() }
+            ?.sortedBy { it.name.lowercase() }
+            .orEmpty()
+    }
+
+    private fun persistSources(entries: List<SourceEntry>) {
+        val cleaned = entries
+            .map { it.copy(name = it.name.trim()) }
+            .filter { it.name.isNotEmpty() }
+            .sortedBy { it.name.lowercase() }
+        sourcesFile().writeText(gson.toJson(SourcesConfig(cleaned)))
+        _sources.value = cleaned
+    }
+
+    /** Ensure every recipe source name has a catalog entry. */
+    private fun syncSourcesFromRecipes() {
+        val existing = _sources.value.toMutableList()
+        var changed = false
+        val recipeSources = _recipes.value
+            .map { it.source.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+        for (name in recipeSources) {
+            if (existing.none { it.name.equals(name, ignoreCase = true) }) {
+                existing.add(
+                    SourceEntry(
+                        id = UUID.randomUUID().toString(),
+                        name = name
+                    )
+                )
+                changed = true
+            }
+        }
+        if (changed) persistSources(existing)
+    }
+
+    fun knownSources(): List<String> {
+        val fromCatalog = _sources.value.map { it.name.trim() }.filter { it.isNotEmpty() }
+        val fromRecipes = _recipes.value
+            .map { it.source.trim() }
+            .filter { it.isNotEmpty() }
+        return (fromCatalog + fromRecipes)
+            .distinctBy { it.lowercase() }
+            .sortedBy { it.lowercase() }
+    }
+
+    fun sourceImageFile(entry: SourceEntry): File? {
+        val name = entry.imageFileName ?: return null
+        return File(sourcePicDir(), name).takeIf { it.exists() }
+    }
+
+    fun findSourceByName(name: String): SourceEntry? {
+        val needle = name.trim()
+        if (needle.isEmpty()) return null
+        return _sources.value.find { it.name.equals(needle, ignoreCase = true) }
+    }
+
+    fun ensureSource(name: String, imageUri: Uri? = null): SourceEntry {
+        val trimmed = name.trim()
+        require(trimmed.isNotEmpty()) { "Source name required" }
+        val existing = findSourceByName(trimmed)
+        if (existing != null) {
+            if (imageUri != null) {
+                return setSourceImage(existing.id, imageUri) ?: existing
+            }
+            return existing
+        }
+        val id = UUID.randomUUID().toString()
+        val imageName = imageUri?.let { copySourcePic(id, it) }
+        val entry = SourceEntry(id = id, name = trimmed, imageFileName = imageName)
+        persistSources(_sources.value + entry)
+        return entry
+    }
+
+    fun updateSource(
+        sourceId: String,
+        newName: String,
+        imageUri: Uri? = null,
+        clearImage: Boolean = false
+    ): SourceEntry? {
+        val current = _sources.value.find { it.id == sourceId } ?: return null
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return current
+
+        val duplicate = _sources.value.find {
+            it.id != sourceId && it.name.equals(trimmed, ignoreCase = true)
+        }
+        if (duplicate != null) {
+            error("A source named \"$trimmed\" already exists")
+        }
+
+        var imageName = current.imageFileName
+        if (clearImage) {
+            current.imageFileName?.let { File(sourcePicDir(), it).delete() }
+            imageName = null
+        }
+        if (imageUri != null) {
+            current.imageFileName?.let { File(sourcePicDir(), it).delete() }
+            imageName = copySourcePic(current.id, imageUri)
+        }
+
+        val renamed = current.name != trimmed
+        val updated = current.copy(
+            name = trimmed,
+            imageFileName = imageName,
+            updatedAt = System.currentTimeMillis()
+        )
+        persistSources(_sources.value.map { if (it.id == sourceId) updated else it })
+
+        if (renamed) {
+            for (recipe in _recipes.value) {
+                if (recipe.source.equals(current.name, ignoreCase = true)) {
+                    writeRecipe(recipe.copy(source = trimmed, updatedAt = System.currentTimeMillis()))
+                }
+            }
+            reloadRecipes()
+        }
+        return updated
+    }
+
+    fun setSourceImage(sourceId: String, uri: Uri): SourceEntry? {
+        val current = _sources.value.find { it.id == sourceId } ?: return null
+        current.imageFileName?.let { File(sourcePicDir(), it).delete() }
+        val imageName = copySourcePic(current.id, uri)
+        val updated = current.copy(
+            imageFileName = imageName,
+            updatedAt = System.currentTimeMillis()
+        )
+        persistSources(_sources.value.map { if (it.id == sourceId) updated else it })
+        return updated
+    }
+
+    private fun copySourcePic(sourceId: String, uri: Uri): String {
+        val fileName = "$sourceId.jpg"
+        val outFile = File(sourcePicDir(), fileName)
+        SourceImageStore.copyUriToJpeg(context, uri, outFile)
+        return fileName
+    }
+
+    private fun Recipe.normalized(): Recipe {
+        val migrated = migrateLegacyReference(this)
+        return migrated.copy(
+            source = migrated.source.trim(),
+            reference = migrated.reference.trim(),
+            tags = TagUtils.normalizeTags(migrated.tags),
+            customTags = TagUtils.normalizeTags(migrated.customTags),
+            excludedTags = TagUtils.normalizeTags(migrated.excludedTags)
+        )
+    }
+
+    /**
+     * Older builds stored "Book page 20" in reference. Split into source + page.
+     */
+    private fun migrateLegacyReference(recipe: Recipe): Recipe {
+        if (recipe.source.isNotBlank()) return recipe
+        val combined = Regex("""(?i)^(.+?)\s+page\s+(\d{1,4})$""")
+            .matchEntire(recipe.reference.trim())
+        if (combined != null) {
+            return recipe.copy(
+                source = combined.groupValues[1].trim(),
+                reference = combined.groupValues[2]
+            )
+        }
+        val pageOnly = Regex("""(?i)^page\s+(\d{1,4})$""")
+            .matchEntire(recipe.reference.trim())
+        if (pageOnly != null) {
+            return recipe.copy(reference = pageOnly.groupValues[1])
+        }
+        return recipe
+    }
+
+    private fun loadCommonTags() {
+        val file = tagsFile()
+        if (!file.exists()) {
+            saveCommonTags(DEFAULT_COMMON_TAGS)
+            return
+        }
+        val config = runCatching {
+            gson.fromJson(file.readText(), CommonTagsConfig::class.java)
+        }.getOrNull()
+        _commonTags.value = TagUtils.normalizeTags(
+            config?.tags?.takeIf { it.isNotEmpty() } ?: DEFAULT_COMMON_TAGS
+        )
+    }
+
+    fun saveCommonTags(tags: List<String>) {
+        val previous = _commonTags.value
+        val cleaned = TagUtils.normalizeTags(tags)
+        tagsFile().writeText(gson.toJson(CommonTagsConfig(cleaned)))
+        _commonTags.value = cleaned
+
+        val newlyAdded = cleaned.filter { tag ->
+            previous.none { it.equals(tag, ignoreCase = true) }
+        }
+        applyCommonTagUpdates(newlyAdded)
+    }
+
+    private fun applyCommonTagUpdates(newlyAdded: List<String>) {
+        val recipes = _recipes.value
+        if (recipes.isEmpty() || newlyAdded.isEmpty()) return
+
+        var changed = false
+        for (recipe in recipes) {
+            val matchedNew = newlyAdded.filter { tag ->
+                !TagUtils.containsTag(recipe.excludedTags, tag) &&
+                    (TagUtils.textContainsTag(recipe.fullText, tag) ||
+                        TagUtils.textContainsTag(recipe.name, tag))
+            }
+            if (matchedNew.isEmpty()) continue
+            val mergedAuto = TagUtils.normalizeTags(recipe.tags + matchedNew)
+            if (mergedAuto != recipe.tags) {
+                writeRecipe(
+                    recipe.copy(
+                        tags = mergedAuto,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+                changed = true
+            }
+        }
+        if (changed) reloadRecipes()
+    }
+
+    suspend fun importFromUri(
+        uri: Uri,
+        ocrText: String,
+        parsed: ParsedRecipe,
+        selectedTags: List<String> = parsed.tags,
+        foodPicUri: Uri? = null
+    ): Recipe = withContext(Dispatchers.IO) {
+        val id = UUID.randomUUID().toString()
+        val imageName = "$id.jpg"
+        val imageFile = File(recipesDir(), imageName)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            FileOutputStream(imageFile).use { output -> input.copyTo(output) }
+        } ?: error("Could not read selected image")
+
+        val foodPicName = foodPicUri?.let { copyFoodPic(id, it) }
+        val autoTags = TagUtils.normalizeTags(parsed.tags)
+        val recipe = Recipe(
+            id = id,
+            name = parsed.name,
+            source = parsed.source,
+            reference = parsed.reference,
+            fullText = parsed.fullText.ifBlank { ocrText },
+            tags = autoTags,
+            imageFileName = imageName,
+            foodPicFileName = foodPicName
+        ).withSelectedTags(selectedTags)
+        writeRecipe(recipe)
+        if (recipe.source.isNotBlank()) {
+            ensureSource(recipe.source)
+        }
+        reloadRecipes()
+        recipe
+    }
+
+    suspend fun importFromBitmap(
+        bitmap: Bitmap,
+        ocrText: String,
+        parsed: ParsedRecipe,
+        selectedTags: List<String> = parsed.tags,
+        foodPicUri: Uri? = null
+    ): Recipe = withContext(Dispatchers.IO) {
+        val id = UUID.randomUUID().toString()
+        val imageName = "$id.jpg"
+        val imageFile = File(recipesDir(), imageName)
+        FileOutputStream(imageFile).use { output ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output)
+        }
+        val foodPicName = foodPicUri?.let { copyFoodPic(id, it) }
+        val autoTags = TagUtils.normalizeTags(parsed.tags)
+        val recipe = Recipe(
+            id = id,
+            name = parsed.name,
+            source = parsed.source,
+            reference = parsed.reference,
+            fullText = parsed.fullText.ifBlank { ocrText },
+            tags = autoTags,
+            imageFileName = imageName,
+            foodPicFileName = foodPicName
+        ).withSelectedTags(selectedTags)
+        writeRecipe(recipe)
+        if (recipe.source.isNotBlank()) {
+            ensureSource(recipe.source)
+        }
+        reloadRecipes()
+        recipe
+    }
+
+    fun updateRecipe(recipe: Recipe) {
+        val updated = recipe.normalized().copy(updatedAt = System.currentTimeMillis())
+        writeRecipe(updated)
+        reloadRecipes()
+    }
+
+    fun updateRecipeMeta(
+        recipeId: String,
+        name: String,
+        source: String,
+        reference: String,
+        selectedTags: List<String>
+    ) {
+        val recipe = getRecipe(recipeId) ?: return
+        val trimmedSource = source.trim()
+        updateRecipe(
+            recipe.withSelectedTags(selectedTags).copy(
+                name = name.trim().ifBlank { "Untitled recipe" },
+                source = trimmedSource,
+                reference = reference.trim()
+            )
+        )
+        if (trimmedSource.isNotEmpty()) {
+            ensureSource(trimmedSource)
+        }
+    }
+
+    fun setFavourite(recipeId: String, favourite: Boolean) {
+        val recipe = getRecipe(recipeId) ?: return
+        updateRecipe(recipe.copy(favourite = favourite))
+    }
+
+    fun toggleFavourite(recipeId: String) {
+        val recipe = getRecipe(recipeId) ?: return
+        updateRecipe(recipe.copy(favourite = !recipe.favourite))
+    }
+
+    suspend fun setFoodPic(recipeId: String, uri: Uri): Recipe? = withContext(Dispatchers.IO) {
+        val recipe = getRecipe(recipeId) ?: return@withContext null
+        recipe.foodPicFileName?.let { old ->
+            File(foodPicDir(), old).delete()
+        }
+        val foodPicName = copyFoodPic(recipe.id, uri)
+        val updated = recipe.copy(
+            foodPicFileName = foodPicName,
+            updatedAt = System.currentTimeMillis()
+        )
+        writeRecipe(updated)
+        reloadRecipes()
+        updated
+    }
+
+    suspend fun clearFoodPic(recipeId: String): Recipe? = withContext(Dispatchers.IO) {
+        val recipe = getRecipe(recipeId) ?: return@withContext null
+        recipe.foodPicFileName?.let { File(foodPicDir(), it).delete() }
+        val updated = recipe.copy(foodPicFileName = null, updatedAt = System.currentTimeMillis())
+        writeRecipe(updated)
+        reloadRecipes()
+        updated
+    }
+
+    private fun copyFoodPic(recipeId: String, uri: Uri): String {
+        val fileName = "$recipeId.jpg"
+        val outFile = File(foodPicDir(), fileName)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            FileOutputStream(outFile).use { output -> input.copyTo(output) }
+        } ?: error("Could not read food picture")
+        return fileName
+    }
+
+    suspend fun rescanAll(ocrService: OcrService): Int = withContext(Dispatchers.IO) {
+        val common = _commonTags.value
+        var updatedCount = 0
+        for (recipe in _recipes.value) {
+            val image = imageFileFor(recipe)
+            if (!image.exists()) continue
+            runCatching {
+                val bitmap = android.graphics.BitmapFactory.decodeFile(image.absolutePath)
+                    ?: error("Could not decode ${image.name}")
+                val text = ocrService.extractText(bitmap)
+                val parsed = RecipeParser.parse(text, common, sourceHint = "")
+                val refreshed = recipe.copy(
+                    reference = parsed.reference.ifBlank { recipe.reference },
+                    fullText = parsed.fullText.ifBlank { recipe.fullText },
+                    tags = TagUtils.normalizeTags(parsed.tags),
+                    updatedAt = System.currentTimeMillis()
+                )
+                writeRecipe(refreshed)
+                updatedCount++
+            }
+        }
+        reloadRecipes()
+        updatedCount
+    }
+
+    /** Deletes the recipe JSON, OCR page image, and food-pic thumbnail. */
+    fun deleteRecipe(recipe: Recipe) {
+        File(recipesDir(), "${recipe.id}.json").delete()
+        File(recipesDir(), recipe.imageFileName).delete()
+        recipe.foodPicFileName?.let { File(foodPicDir(), it).delete() }
+        // Also clear any matching id.jpg in food-pic even if metadata was stale.
+        File(foodPicDir(), "${recipe.id}.jpg").delete()
+        reloadRecipes()
+    }
+
+    fun imageFileFor(recipe: Recipe): File = File(recipesDir(), recipe.imageFileName)
+
+    fun foodPicFileFor(recipe: Recipe): File? {
+        val name = recipe.foodPicFileName ?: return null
+        val file = File(foodPicDir(), name)
+        return file.takeIf { it.exists() }
+    }
+
+    /** Prefer food-pic for list thumbnails; fall back to the recipe page image. */
+    fun listImageFileFor(recipe: Recipe): File {
+        return foodPicFileFor(recipe) ?: imageFileFor(recipe)
+    }
+
+    fun getRecipe(id: String): Recipe? = _recipes.value.find { it.id == id }
+
+    fun backupRestore(): BackupRestore = BackupRestore(
+        context = context,
+        rootDir = rootDir,
+        onRestored = {
+            loadCommonTags()
+            loadSources()
+            loadOptions()
+            reloadRecipes()
+        }
+    )
+
+    private fun writeRecipe(recipe: Recipe) {
+        File(recipesDir(), "${recipe.id}.json").writeText(gson.toJson(recipe.normalized()))
+    }
+}
