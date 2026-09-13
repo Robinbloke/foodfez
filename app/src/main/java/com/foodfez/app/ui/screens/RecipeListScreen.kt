@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
@@ -74,6 +75,7 @@ import coil.compose.AsyncImage
 import com.foodfez.app.data.OcrService
 import com.foodfez.app.data.Recipe
 import com.foodfez.app.data.RecipeRepository
+import com.foodfez.app.data.TagGroups
 import com.foodfez.app.data.TagUtils
 import com.foodfez.app.data.TitleDisplay
 import com.foodfez.app.data.TitleDisplayStyle
@@ -101,8 +103,11 @@ fun RecipeListScreen(
     val scope = rememberCoroutineScope()
     val recipes by repository.recipes.collectAsState()
     val commonTags by repository.commonTags.collectAsState()
+    val tagGroups by repository.tagGroups.collectAsState()
     val titleStyle by repository.titleDisplayStyle.collectAsState()
     var selectedTags by remember { mutableStateOf(setOf<String>()) }
+    var selectedGroupIds by remember { mutableStateOf(setOf<String>()) }
+    var focusedGroupId by remember { mutableStateOf<String?>(null) }
     var favouritesOnly by remember { mutableStateOf(false) }
     var selectedSource by remember { mutableStateOf<String?>(null) }
     var maxMinutes by remember { mutableStateOf<Int?>(null) }
@@ -148,12 +153,22 @@ fun RecipeListScreen(
         }
     }
 
-    val filtered = remember(recipes, selectedTags, favouritesOnly, selectedSource, maxMinutes) {
+    val filtered = remember(
+        recipes,
+        selectedTags,
+        selectedGroupIds,
+        tagGroups,
+        favouritesOnly,
+        selectedSource,
+        maxMinutes
+    ) {
         recipes.filter { recipe ->
             val effective = recipe.effectiveTags()
+            val selectedGroups = tagGroups.filter { group ->
+                selectedGroupIds.any { it.equals(group.id, ignoreCase = true) }
+            }
+            val tagsOk = TagGroups.matchesFilters(effective, selectedTags, selectedGroups)
             val favOk = !favouritesOnly || recipe.favourite
-            val tagsOk = selectedTags.isEmpty() ||
-                selectedTags.all { tag -> TagUtils.containsTag(effective, tag) }
             val sourceOk = selectedSource == null ||
                 recipe.source.equals(selectedSource, ignoreCase = true)
             val timeOk = maxMinutes == null || run {
@@ -164,6 +179,15 @@ fun RecipeListScreen(
         }
     }
     val sourceOptions = remember(recipes) { repository.knownSources() }
+    val ungroupedTags = remember(commonTags, tagGroups) {
+        TagGroups.ungrouped(commonTags, tagGroups)
+    }
+    val leafTags = remember(focusedGroupId, tagGroups, ungroupedTags) {
+        val focused = focusedGroupId?.let { id ->
+            tagGroups.find { it.id.equals(id, ignoreCase = true) }
+        }
+        focused?.tags ?: ungroupedTags
+    }
 
     Scaffold(
         topBar = {
@@ -417,33 +441,97 @@ fun RecipeListScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                    FilterChip(
-                        selected = favouritesOnly,
-                        onClick = { favouritesOnly = !favouritesOnly },
-                        label = {
-                            Icon(
-                                imageVector = if (favouritesOnly) {
-                                    Icons.Default.Favorite
-                                } else {
-                                    Icons.Default.FavoriteBorder
-                                },
-                                contentDescription = "Favourites",
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                            selectedLabelColor = MaterialTheme.colorScheme.primary,
-                            selectedLeadingIconColor = Color(0xFFC23B22)
+                val filtersActive = favouritesOnly ||
+                    selectedTags.isNotEmpty() ||
+                    selectedGroupIds.isNotEmpty() ||
+                    selectedSource != null ||
+                    maxMinutes != null
+                FilterChip(
+                    selected = false,
+                    enabled = filtersActive,
+                    onClick = {
+                        favouritesOnly = false
+                        selectedTags = emptySet()
+                        selectedGroupIds = emptySet()
+                        focusedGroupId = null
+                        selectedSource = null
+                        maxMinutes = null
+                    },
+                    label = {
+                        Icon(
+                            imageVector = Icons.Default.Block,
+                            contentDescription = "Clear filters",
+                            modifier = Modifier.size(18.dp)
                         )
+                    }
+                )
+                FilterChip(
+                    selected = favouritesOnly,
+                    onClick = { favouritesOnly = !favouritesOnly },
+                    label = {
+                        Icon(
+                            imageVector = if (favouritesOnly) {
+                                Icons.Default.Favorite
+                            } else {
+                                Icons.Default.FavoriteBorder
+                            },
+                            contentDescription = "Favourites",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                        selectedLabelColor = MaterialTheme.colorScheme.primary,
+                        selectedLeadingIconColor = Color(0xFFC23B22)
                     )
-                    commonTags.forEach { tag ->
+                )
+                tagGroups.forEach { group ->
+                    val groupSelected = selectedGroupIds.any {
+                        it.equals(group.id, ignoreCase = true)
+                    }
+                    val focused = focusedGroupId?.equals(group.id, ignoreCase = true) == true
+                    FilterChip(
+                        selected = groupSelected || focused,
+                        onClick = {
+                            if (focused) {
+                                selectedGroupIds = if (groupSelected) {
+                                    selectedGroupIds.filterNot {
+                                        it.equals(group.id, ignoreCase = true)
+                                    }.toSet()
+                                } else {
+                                    selectedGroupIds + group.id
+                                }
+                            } else {
+                                focusedGroupId = group.id
+                            }
+                        },
+                        label = { Text(group.name) }
+                    )
+                }
+                FilterChip(
+                    selected = focusedGroupId == null,
+                    onClick = { focusedGroupId = null },
+                    label = { Text("Other") }
+                )
+            }
+            if (leafTags.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    leafTags.forEach { tag ->
                         val selected = TagUtils.containsTag(selectedTags, tag)
                         FilterChip(
                             selected = selected,
                             onClick = {
                                 selectedTags = if (selected) {
-                                    selectedTags.filterNot { it.equals(tag, ignoreCase = true) }.toSet()
+                                    selectedTags.filterNot {
+                                        it.equals(tag, ignoreCase = true)
+                                    }.toSet()
                                 } else {
                                     TagUtils.normalizeTags(selectedTags + tag).toSet()
                                 }
@@ -451,6 +539,7 @@ fun RecipeListScreen(
                             label = { Text(tag) }
                         )
                     }
+                }
             }
 
             if (filtered.isEmpty()) {
@@ -470,7 +559,12 @@ fun RecipeListScreen(
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(12.dp),
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        top = 12.dp,
+                        end = 12.dp,
+                        bottom = 58.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(filtered, key = { it.id }) { recipe ->

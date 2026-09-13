@@ -27,6 +27,7 @@ import java.util.UUID
  *     config/common_tags.json
  *     config/sources.json
  *     config/options.json
+ *     config/tag_groups.json
  */
 class RecipeRepository(private val context: Context) {
 
@@ -36,6 +37,9 @@ class RecipeRepository(private val context: Context) {
 
     private val _commonTags = MutableStateFlow(DEFAULT_COMMON_TAGS)
     val commonTags: StateFlow<List<String>> = _commonTags.asStateFlow()
+
+    private val _tagGroups = MutableStateFlow(TagGroups.DEFAULT)
+    val tagGroups: StateFlow<List<TagGroup>> = _tagGroups.asStateFlow()
 
     private val _sources = MutableStateFlow<List<SourceEntry>>(emptyList())
     val sources: StateFlow<List<SourceEntry>> = _sources.asStateFlow()
@@ -50,6 +54,7 @@ class RecipeRepository(private val context: Context) {
     private fun sourcePicDir(): File = File(rootDir, "source-pic").also { it.mkdirs() }
     private fun configDir(): File = File(rootDir, "config").also { it.mkdirs() }
     private fun tagsFile(): File = File(configDir(), "common_tags.json")
+    private fun tagGroupsFile(): File = File(configDir(), "tag_groups.json")
     private fun sourcesFile(): File = File(configDir(), "sources.json")
     private fun optionsFile(): File = File(configDir(), "options.json")
 
@@ -60,6 +65,7 @@ class RecipeRepository(private val context: Context) {
         sourcePicDir()
         configDir()
         loadCommonTags()
+        loadTagGroups()
         loadSources()
         loadOptions()
         reloadRecipes()
@@ -329,12 +335,52 @@ class RecipeRepository(private val context: Context) {
         val cleaned = TagUtils.normalizeTags(tags)
         tagsFile().writeText(gson.toJson(CommonTagsConfig(cleaned)))
         _commonTags.value = cleaned
+        // Drop group members that are no longer common tags.
+        saveTagGroups(
+            _tagGroups.value.map { group ->
+                group.copy(
+                    tags = group.tags.filter { tag ->
+                        cleaned.any { it.equals(tag, ignoreCase = true) }
+                    }
+                )
+            }
+        )
 
         val newlyAdded = cleaned.filter { tag ->
             previous.none { it.equals(tag, ignoreCase = true) }
         }
         applyCommonTagUpdates(newlyAdded)
     }
+
+    private fun loadTagGroups() {
+        val file = tagGroupsFile()
+        if (!file.exists()) {
+            saveTagGroups(TagGroups.DEFAULT)
+            return
+        }
+        val config = runCatching {
+            gson.fromJson(file.readText(), TagGroupsConfig::class.java)
+        }.getOrNull()
+        _tagGroups.value = TagGroups.normalize(config?.groups.orEmpty())
+    }
+
+    fun saveTagGroups(groups: List<TagGroup>) {
+        val cleaned = TagGroups.normalize(groups)
+        tagGroupsFile().writeText(gson.toJson(TagGroupsConfig(cleaned)))
+        _tagGroups.value = cleaned
+        // Ensure group member tags exist in the common tag list.
+        val members = cleaned.flatMap { it.tags }
+        if (members.isNotEmpty()) {
+            val merged = TagUtils.normalizeTags(_commonTags.value + members)
+            if (merged != _commonTags.value) {
+                tagsFile().writeText(gson.toJson(CommonTagsConfig(merged)))
+                _commonTags.value = merged
+            }
+        }
+    }
+
+    fun ungroupedCommonTags(): List<String> =
+        TagGroups.ungrouped(_commonTags.value, _tagGroups.value)
 
     private fun applyCommonTagUpdates(newlyAdded: List<String>) {
         val recipes = _recipes.value
@@ -554,6 +600,7 @@ class RecipeRepository(private val context: Context) {
         rootDir = rootDir,
         onRestored = {
             loadCommonTags()
+            loadTagGroups()
             loadSources()
             loadOptions()
             reloadRecipes()

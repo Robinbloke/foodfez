@@ -24,7 +24,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -32,16 +31,37 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.foodfez.app.R
 
-private data class HelpSlide(val drawable: Int, val caption: String)
+private data class HelpSlide(val drawable: Int, val title: String, val caption: String)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HelpScreen(onBack: () -> Unit) {
-    // Replace help_slide_* drawables with your own pictures anytime.
     val slides = listOf(
-        HelpSlide(R.drawable.help_slide_1, "Add a recipe picture from Files or by pasting from the clipboard."),
-        HelpSlide(R.drawable.help_slide_2, "Food Fez reads the text, suggests a name, page reference, and tags."),
-        HelpSlide(R.drawable.help_slide_3, "Filter the list with common tags you can tweak in Manage tags.")
+        HelpSlide(
+            R.drawable.help_slide_1,
+            "Add a recipe",
+            "Tap + and pick a picture from Photos, Files, Camera, or paste from the clipboard."
+        ),
+        HelpSlide(
+            R.drawable.help_slide_2,
+            "Review what Food Fez found",
+            "OCR suggests a name, page number, and tags. Add an optional food picture for the list thumbnail, then save."
+        ),
+        HelpSlide(
+            R.drawable.help_slide_3,
+            "Add by source",
+            "Scan a book cover or blog title, confirm the source name, then add recipe pages (and food pics) in a loop — all tagged with that source."
+        ),
+        HelpSlide(
+            R.drawable.help_slide_4,
+            "Find recipes fast",
+            "Filter by source, maximum time, favourites, and tag groups (e.g. Meat → Chicken). Tap ⊘ to clear filters. Open a recipe to pinch-zoom the page."
+        ),
+        HelpSlide(
+            R.drawable.help_slide_5,
+            "Organise and back up",
+            "Manage sources and tag groups from the menu. Options control how titles display. Backup and Restore save everything under Documents/FoodFez."
+        )
     )
     val pagerState = rememberPagerState(pageCount = { slides.size })
 
@@ -77,12 +97,13 @@ fun HelpScreen(onBack: () -> Unit) {
                 ) {
                     Image(
                         painter = painterResource(slide.drawable),
-                        contentDescription = slide.caption,
+                        contentDescription = slide.title,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
                     )
+                    Text(slide.title, style = MaterialTheme.typography.titleLarge)
                     Text(slide.caption, style = MaterialTheme.typography.bodyLarge)
                 }
             }
@@ -105,7 +126,7 @@ fun HelpScreen(onBack: () -> Unit) {
                 }
             }
             Text(
-                "Swipe to cycle help pictures. Replace help_slide_1/2/3 in res/drawable.",
+                "Swipe for more tips",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
