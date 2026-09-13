@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +54,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,6 +74,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -103,7 +107,7 @@ fun RecipeListScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sourceMenuMinWidth = (LocalConfiguration.current.screenWidthDp - 24).dp
+    val sourceMenuWidth = (LocalConfiguration.current.screenWidthDp - 24).dp
     val recipes by repository.recipes.collectAsState()
     val commonTags by repository.commonTags.collectAsState()
     val tagGroups by repository.tagGroups.collectAsState()
@@ -351,26 +355,54 @@ fun RecipeListScreen(
                 ExposedDropdownMenuBox(
                     expanded = sourceMenuOpen,
                     onExpandedChange = { sourceMenuOpen = it },
-                    modifier = Modifier.weight(1.2f)
+                    modifier = Modifier
+                        .weight(1.2f)
+                        .width(0.dp)
                 ) {
-                    OutlinedTextField(
-                        value = selectedSource?.let { TitleDisplay.format(it, titleStyle) } ?: "All",
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Source") },
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = sourceMenuOpen)
-                        },
+                    val sourceDisplay =
+                        selectedSource?.let { TitleDisplay.format(it, titleStyle) } ?: "All"
+                    val sourceInteraction = remember { MutableInteractionSource() }
+                    Box(
                         modifier = Modifier
                             .menuAnchor()
                             .fillMaxWidth()
-                    )
+                            .height(OutlinedTextFieldDefaults.MinHeight)
+                    ) {
+                        OutlinedTextFieldDefaults.DecorationBox(
+                            value = sourceDisplay,
+                            innerTextField = {
+                                Text(
+                                    text = sourceDisplay,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            },
+                            enabled = true,
+                            singleLine = true,
+                            visualTransformation = VisualTransformation.None,
+                            interactionSource = sourceInteraction,
+                            label = { Text("Source") },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = sourceMenuOpen)
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(),
+                            container = {
+                                OutlinedTextFieldDefaults.ContainerBox(
+                                    enabled = true,
+                                    isError = false,
+                                    interactionSource = sourceInteraction,
+                                    colors = OutlinedTextFieldDefaults.colors()
+                                )
+                            }
+                        )
+                    }
                     ExposedDropdownMenu(
                         expanded = sourceMenuOpen,
                         onDismissRequest = { sourceMenuOpen = false },
-                        modifier = Modifier
-                            .exposedDropdownSize(matchTextFieldWidth = false)
-                            .widthIn(min = sourceMenuMinWidth)
+                        modifier = Modifier.width(sourceMenuWidth)
                     ) {
                         DropdownMenuItem(
                             text = { Text("All") },
@@ -381,7 +413,13 @@ fun RecipeListScreen(
                         )
                         sourceOptions.forEach { source ->
                             DropdownMenuItem(
-                                text = { Text(TitleDisplay.format(source, titleStyle)) },
+                                text = {
+                                    Text(
+                                        text = TitleDisplay.format(source, titleStyle),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 onClick = {
                                     selectedSource = source
                                     sourceMenuOpen = false
@@ -400,7 +438,9 @@ fun RecipeListScreen(
                 ExposedDropdownMenuBox(
                     expanded = timeMenuOpen,
                     onExpandedChange = { timeMenuOpen = it },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .width(0.dp)
                 ) {
                     OutlinedTextField(
                         value = maxMinutes?.let { "Up to $it Mins" } ?: "Any time",
