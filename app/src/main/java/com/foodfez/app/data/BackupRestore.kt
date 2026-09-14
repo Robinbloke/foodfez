@@ -1,11 +1,7 @@
 package com.foodfez.app.data
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -193,41 +189,4 @@ class BackupRestore(
 
     private fun findMarker(staging: File) = Companion.findMarker(staging)
     private fun findPayloadRoot(staging: File) = Companion.findPayloadRoot(staging)
-}
-
-/** Shared helper used by repository when persisting source covers. */
-object SourceImageStore {
-    fun copyUriToJpeg(context: Context, uri: Uri, outFile: File) {
-        outFile.parentFile?.mkdirs()
-        var wrote = 0L
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(outFile).use { output ->
-                wrote = input.copyTo(output)
-            }
-        }
-        if (wrote <= 0L || !outFile.exists() || outFile.length() == 0L) {
-            val bitmap = decodeBitmap(context, uri)
-                ?: error("Could not read source picture")
-            FileOutputStream(outFile).use { output ->
-                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, output)) {
-                    error("Could not compress source picture")
-                }
-            }
-        }
-        require(outFile.exists() && outFile.length() > 0L) {
-            "Source picture was not saved"
-        }
-    }
-
-    private fun decodeBitmap(context: Context, uri: Uri): Bitmap? {
-        return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val source = ImageDecoder.createSource(context.contentResolver, uri)
-                ImageDecoder.decodeBitmap(source)
-            } else {
-                @Suppress("DEPRECATION")
-                MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
-            }
-        }.getOrNull()
-    }
 }

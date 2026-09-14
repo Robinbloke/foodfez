@@ -5,23 +5,29 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -58,7 +65,7 @@ import com.foodfez.app.data.TagUtils
 import com.foodfez.app.data.TitleDisplay
 import kotlinx.coroutines.launch
 
-private enum class RecipeViewMode { Image, Meta }
+private enum class RecipeViewMode { Image, Details, Edit }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,6 +125,8 @@ fun RecipeDetailScreen(
         !clearFoodPic -> repository.foodPicFileFor(recipe)
         else -> null
     }
+    val detailsFoodIcon = repository.foodPicFileFor(recipe)
+        ?: repository.listImageFileFor(recipe)
 
     Scaffold(
         topBar = {
@@ -133,19 +142,27 @@ fun RecipeDetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            viewMode = if (viewMode == RecipeViewMode.Image) {
-                                RecipeViewMode.Meta
-                            } else {
-                                RecipeViewMode.Image
+                    if (viewMode != RecipeViewMode.Edit) {
+                        IconButton(
+                            onClick = {
+                                viewMode = if (viewMode == RecipeViewMode.Image) {
+                                    RecipeViewMode.Details
+                                } else {
+                                    RecipeViewMode.Image
+                                }
                             }
-                        }
-                    ) {
-                        if (viewMode == RecipeViewMode.Image) {
-                            Icon(Icons.AutoMirrored.Filled.Article, contentDescription = "Show text and metadata")
-                        } else {
-                            Icon(Icons.Default.Image, contentDescription = "Show recipe image")
+                        ) {
+                            if (viewMode == RecipeViewMode.Image) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.Article,
+                                    contentDescription = "Show recipe details"
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.Image,
+                                    contentDescription = "Show recipe image"
+                                )
+                            }
                         }
                     }
                     IconButton(onClick = { confirmDelete = true }) {
@@ -165,7 +182,18 @@ fun RecipeDetailScreen(
                         .padding(padding)
                 )
             }
-            RecipeViewMode.Meta -> {
+            RecipeViewMode.Details -> {
+                RecipeDetailsPane(
+                    foodIcon = detailsFoodIcon,
+                    recipeName = recipe.name,
+                    recipeText = recipe.fullText,
+                    onEdit = { viewMode = RecipeViewMode.Edit },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                )
+            }
+            RecipeViewMode.Edit -> {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -303,7 +331,9 @@ fun RecipeDetailScreen(
                                     foodPicUri != null ->
                                         repository.setFoodPic(recipe.id, foodPicUri!!)
                                 }
-                                onBack()
+                                foodPicUri = null
+                                clearFoodPic = false
+                                viewMode = RecipeViewMode.Details
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -312,10 +342,10 @@ fun RecipeDetailScreen(
                     }
 
                     OutlinedButton(
-                        onClick = { confirmDelete = true },
+                        onClick = { viewMode = RecipeViewMode.Details },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Delete recipe", color = MaterialTheme.colorScheme.error)
+                        Text("Cancel")
                     }
                 }
             }
@@ -342,6 +372,82 @@ fun RecipeDetailScreen(
                 TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun RecipeDetailsPane(
+    foodIcon: java.io.File,
+    recipeName: String,
+    recipeText: String,
+    onEdit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (foodIcon.exists()) {
+            AsyncImage(
+                model = foodIcon,
+                contentDescription = recipeName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(112.dp)
+                    .clip(RoundedCornerShape(16.dp))
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(112.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.Restaurant,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    shape = RoundedCornerShape(12.dp)
+                )
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(16.dp)
+        ) {
+            Text(
+                text = recipeText.ifBlank { "No recipe text yet." },
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (recipeText.isBlank()) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            )
+        }
+
+        IconButton(
+            onClick = onEdit,
+            modifier = Modifier.padding(top = 8.dp)
+        ) {
+            Icon(Icons.Default.Settings, contentDescription = "Edit recipe")
+        }
     }
 }
 

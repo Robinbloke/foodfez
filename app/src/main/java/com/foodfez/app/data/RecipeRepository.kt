@@ -555,9 +555,7 @@ class RecipeRepository(private val context: Context) {
     private fun copyFoodPic(recipeId: String, uri: Uri): String {
         val fileName = "$recipeId.jpg"
         val outFile = File(foodPicDir(), fileName)
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(outFile).use { output -> input.copyTo(output) }
-        } ?: error("Could not read food picture")
+        ThumbnailImageStore.copyUriToJpeg(context, uri, outFile)
         return fileName
     }
 
