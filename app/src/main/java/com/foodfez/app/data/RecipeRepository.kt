@@ -355,6 +355,16 @@ class RecipeRepository(private val context: Context) {
         applyCommonTagUpdates(newlyAdded)
     }
 
+    /** Add non-time tags to the common list so they appear in filters / Manage tags. */
+    fun ensureCommonTags(tags: Iterable<String>) {
+        val additions = TagUtils.normalizeTags(tags)
+            .filter { TagUtils.minutesFromTag(it) == null }
+        if (additions.isEmpty()) return
+        val merged = TagUtils.normalizeTags(_commonTags.value + additions)
+        if (merged == _commonTags.value) return
+        saveCommonTags(merged)
+    }
+
     private fun loadTagGroups() {
         val file = tagGroupsFile()
         if (!file.exists()) {
@@ -438,6 +448,7 @@ class RecipeRepository(private val context: Context) {
             foodPicFileName = foodPicName
         ).withSelectedTags(selectedTags)
         writeRecipe(recipe)
+        ensureCommonTags(selectedTags)
         if (recipe.source.isNotBlank()) {
             ensureSource(recipe.source)
         }
@@ -471,6 +482,7 @@ class RecipeRepository(private val context: Context) {
             foodPicFileName = foodPicName
         ).withSelectedTags(selectedTags)
         writeRecipe(recipe)
+        ensureCommonTags(selectedTags)
         if (recipe.source.isNotBlank()) {
             ensureSource(recipe.source)
         }
@@ -500,6 +512,7 @@ class RecipeRepository(private val context: Context) {
                 reference = reference.trim()
             )
         )
+        ensureCommonTags(selectedTags)
         if (trimmedSource.isNotEmpty()) {
             ensureSource(trimmedSource)
         }

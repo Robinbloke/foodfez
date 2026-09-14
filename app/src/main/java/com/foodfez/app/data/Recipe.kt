@@ -23,7 +23,7 @@ data class Recipe(
 ) {
     fun effectiveTags(): List<String> {
         val keptAuto = tags.filterNot { TagUtils.containsTag(excludedTags, it) }
-        return TagUtils.normalizeTags(keptAuto + customTags)
+        return TagUtils.withTimeTagsFirst(TagUtils.normalizeTags(keptAuto + customTags))
     }
 
     fun withSelectedTags(selected: Iterable<String>): Recipe {

@@ -34,4 +34,12 @@ class TagUtilsTest {
         assertEquals(30, TagUtils.recipeMinutes(listOf("Rice", "30 Mins", "Chicken")))
         assertEquals(null, TagUtils.recipeMinutes(listOf("Rice", "Chicken")))
     }
+
+    @Test
+    fun listsTimeTagsFirst() {
+        assertEquals(
+            listOf("30 Mins", "60 Mins", "Chicken", "Rice"),
+            TagUtils.withTimeTagsFirst(listOf("Chicken", "60 Mins", "Rice", "30 Mins"))
+        )
+    }
 }

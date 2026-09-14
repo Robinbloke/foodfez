@@ -51,5 +51,14 @@ object TagUtils {
         return tags.mapNotNull { minutesFromTag(it) }.minOrNull()
     }
 
+    /** Time tags first (shortest first), then remaining tags in order. */
+    fun withTimeTagsFirst(tags: Iterable<String>): List<String> {
+        val list = tags.toList()
+        val time = list.filter { minutesFromTag(it) != null }
+            .sortedBy { minutesFromTag(it) }
+        val rest = list.filter { minutesFromTag(it) == null }
+        return time + rest
+    }
+
     val TIME_FILTER_OPTIONS = listOf(30, 60, 90, 120, 150, 180)
 }

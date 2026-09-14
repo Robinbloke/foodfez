@@ -297,6 +297,7 @@ fun RecipeDetailScreen(
                                         fullText = fullText
                                     )
                                 )
+                                repository.ensureCommonTags(selectedTags)
                                 when {
                                     clearFoodPic -> repository.clearFoodPic(recipe.id)
                                     foodPicUri != null ->

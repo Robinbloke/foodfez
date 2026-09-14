@@ -18,10 +18,10 @@ class RecipeTagPersistenceTest {
             imageFileName = "1.jpg"
         )
 
-        assertEquals(listOf("Chicken", "60 Mins", "Favourite"), recipe.effectiveTags())
+        assertEquals(listOf("60 Mins", "Chicken", "Favourite"), recipe.effectiveTags())
 
         val rescanned = recipe.copy(tags = listOf("Chicken", "Rice", "Curry", "60 Mins"))
-        assertEquals(listOf("Chicken", "Curry", "60 Mins", "Favourite"), rescanned.effectiveTags())
+        assertEquals(listOf("60 Mins", "Chicken", "Curry", "Favourite"), rescanned.effectiveTags())
         assertTrue(TagUtils.containsTag(rescanned.customTags, "Favourite"))
         assertFalse(TagUtils.containsTag(rescanned.effectiveTags(), "Rice"))
     }
