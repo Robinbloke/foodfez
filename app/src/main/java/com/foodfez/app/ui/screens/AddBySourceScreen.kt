@@ -31,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,6 +51,7 @@ import com.foodfez.app.data.OcrService
 import com.foodfez.app.data.RecipeParser
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.TagUtils
+import com.foodfez.app.data.TitleDisplay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -66,16 +68,33 @@ fun AddBySourceScreen(
     repository: RecipeRepository,
     ocrService: OcrService,
     onDone: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    existingSourceId: String? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val commonTags by repository.commonTags.collectAsState()
+    val titleStyle by repository.titleDisplayStyle.collectAsState()
+    val preset = remember(existingSourceId) {
+        existingSourceId?.let { repository.getSource(it) }
+    }
 
-    var step by remember { mutableStateOf(SourceAddStep.SourcePhoto) }
-    var sourceName by remember { mutableStateOf("") }
-    var sourceId by remember { mutableStateOf<String?>(null) }
-    var status by remember { mutableStateOf("Scan a source picture (book cover, blog title page, etc.).") }
+    var step by remember(existingSourceId) {
+        mutableStateOf(
+            if (preset != null) SourceAddStep.RecipePage else SourceAddStep.SourcePhoto
+        )
+    }
+    var sourceName by remember(existingSourceId) { mutableStateOf(preset?.name.orEmpty()) }
+    var sourceId by remember(existingSourceId) { mutableStateOf(preset?.id) }
+    var status by remember(existingSourceId) {
+        mutableStateOf(
+            if (preset != null) {
+                "Add a recipe page for this source."
+            } else {
+                "Scan a source picture (book cover, blog title page, etc.)."
+            }
+        )
+    }
     var busy by remember { mutableStateOf(false) }
     var pairIndex by remember { mutableIntStateOf(1) }
     var addedCount by remember { mutableIntStateOf(0) }
@@ -88,6 +107,20 @@ fun AddBySourceScreen(
     var foodPicUri by remember { mutableStateOf<Uri?>(null) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
     var cameraTarget by remember { mutableStateOf("source") }
+
+    val sources by repository.sources.collectAsState()
+    LaunchedEffect(existingSourceId, sources) {
+        if (existingSourceId == null) return@LaunchedEffect
+        val entry = sources.find { it.id == existingSourceId } ?: return@LaunchedEffect
+        if (sourceId == null || sourceName.isBlank()) {
+            sourceId = entry.id
+            sourceName = entry.name
+            if (step == SourceAddStep.SourcePhoto) {
+                step = SourceAddStep.RecipePage
+                status = "Add a recipe page for this source."
+            }
+        }
+    }
 
     fun readClipboardImage(): Bitmap? {
         val clipboard = ContextCompat.getSystemService(context, ClipboardManager::class.java) ?: return null
@@ -254,7 +287,11 @@ fun AddBySourceScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Add by source") },
+                title = {
+                    Text(
+                        if (existingSourceId != null) "Add to source" else "Add by source"
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onCancel) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -274,7 +311,7 @@ fun AddBySourceScreen(
             Text(status, style = MaterialTheme.typography.bodyMedium)
             if (sourceName.isNotBlank() && step != SourceAddStep.SourcePhoto) {
                 Text(
-                    "Source: $sourceName · added $addedCount",
+                    "Source: ${TitleDisplay.format(sourceName, titleStyle)} · added $addedCount",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.secondary
                 )

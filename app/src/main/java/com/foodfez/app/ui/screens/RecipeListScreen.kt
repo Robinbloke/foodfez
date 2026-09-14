@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Label
@@ -98,6 +99,7 @@ fun RecipeListScreen(
     ocrService: OcrService,
     onAdd: () -> Unit,
     onAddBySource: () -> Unit,
+    onAddToSource: (String) -> Unit,
     onOpen: (String) -> Unit,
     onManageTags: () -> Unit,
     onSources: () -> Unit,
@@ -112,6 +114,7 @@ fun RecipeListScreen(
     val commonTags by repository.commonTags.collectAsState()
     val tagGroups by repository.tagGroups.collectAsState()
     val titleStyle by repository.titleDisplayStyle.collectAsState()
+    val sources by repository.sources.collectAsState()
     var selectedTags by remember { mutableStateOf(setOf<String>()) }
     var selectedGroupIds by remember { mutableStateOf(setOf<String>()) }
     var focusedGroupId by remember { mutableStateOf<String?>(null) }
@@ -124,6 +127,7 @@ fun RecipeListScreen(
     var editingRecipe by remember { mutableStateOf<Recipe?>(null) }
     var rescanning by remember { mutableStateOf(false) }
     var addChooserOpen by remember { mutableStateOf(false) }
+    var pickSourceOpen by remember { mutableStateOf(false) }
     var backupBusy by remember { mutableStateOf(false) }
 
     val backupLauncher = rememberLauncherForActivityResult(
@@ -307,7 +311,7 @@ fun RecipeListScreen(
                 title = { Text("Add") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Single recipe, or multiple pages from one source.")
+                        Text("Single recipe, or pages from a source.")
                         TextButton(
                             onClick = {
                                 addChooserOpen = false
@@ -320,10 +324,50 @@ fun RecipeListScreen(
                                 onAddBySource()
                             }
                         ) { Text("Add by source") }
+                        TextButton(
+                            onClick = {
+                                addChooserOpen = false
+                                if (sources.isEmpty()) {
+                                    Toast.makeText(
+                                        context,
+                                        "No sources yet — use Add by source first",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                } else {
+                                    pickSourceOpen = true
+                                }
+                            }
+                        ) { Text("Add to existing source") }
                     }
                 },
                 confirmButton = {
                     TextButton(onClick = { addChooserOpen = false }) { Text("Cancel") }
+                }
+            )
+        }
+        if (pickSourceOpen) {
+            AlertDialog(
+                onDismissRequest = { pickSourceOpen = false },
+                title = { Text("Choose source") },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        sources.forEach { source ->
+                            TextButton(
+                                onClick = {
+                                    pickSourceOpen = false
+                                    onAddToSource(source.id)
+                                }
+                            ) {
+                                Text(TitleDisplay.format(source.name, titleStyle))
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { pickSourceOpen = false }) { Text("Cancel") }
                 }
             )
         }
@@ -442,18 +486,45 @@ fun RecipeListScreen(
                         .weight(1f)
                         .width(0.dp)
                 ) {
-                    OutlinedTextField(
-                        value = maxMinutes?.let { "Up to $it Mins" } ?: "Any time",
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Max time") },
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = timeMenuOpen)
-                        },
+                    val timeDisplay = maxMinutes?.let { "$it Mins" } ?: "Any time"
+                    val timeInteraction = remember { MutableInteractionSource() }
+                    Box(
                         modifier = Modifier
                             .menuAnchor()
                             .fillMaxWidth()
-                    )
+                            .height(OutlinedTextFieldDefaults.MinHeight)
+                    ) {
+                        OutlinedTextFieldDefaults.DecorationBox(
+                            value = timeDisplay,
+                            innerTextField = {
+                                Text(
+                                    text = timeDisplay,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            },
+                            enabled = true,
+                            singleLine = true,
+                            visualTransformation = VisualTransformation.None,
+                            interactionSource = timeInteraction,
+                            label = { Text("Max time") },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = timeMenuOpen)
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(),
+                            container = {
+                                OutlinedTextFieldDefaults.ContainerBox(
+                                    enabled = true,
+                                    isError = false,
+                                    interactionSource = timeInteraction,
+                                    colors = OutlinedTextFieldDefaults.colors()
+                                )
+                            }
+                        )
+                    }
                     ExposedDropdownMenu(
                         expanded = timeMenuOpen,
                         onDismissRequest = { timeMenuOpen = false }
@@ -467,7 +538,7 @@ fun RecipeListScreen(
                         )
                         TagUtils.TIME_FILTER_OPTIONS.forEach { minutes ->
                             DropdownMenuItem(
-                                text = { Text("Up to $minutes Mins") },
+                                text = { Text("$minutes Mins") },
                                 onClick = {
                                     maxMinutes = minutes
                                     timeMenuOpen = false

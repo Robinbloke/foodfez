@@ -22,6 +22,7 @@ object Routes {
     const val LIST = "list"
     const val ADD = "add"
     const val ADD_BY_SOURCE = "add_by_source"
+    const val ADD_TO_SOURCE = "add_to_source/{sourceId}"
     const val DETAIL = "detail/{recipeId}"
     const val TAGS = "tags"
     const val SOURCES = "sources"
@@ -30,6 +31,7 @@ object Routes {
     const val ABOUT = "about"
 
     fun detail(id: String) = "detail/$id"
+    fun addToSource(sourceId: String) = "add_to_source/$sourceId"
 }
 
 @Composable
@@ -46,6 +48,9 @@ fun FoodFezNavHost(
                 ocrService = ocrService,
                 onAdd = { navController.navigate(Routes.ADD) },
                 onAddBySource = { navController.navigate(Routes.ADD_BY_SOURCE) },
+                onAddToSource = { sourceId ->
+                    navController.navigate(Routes.addToSource(sourceId))
+                },
                 onOpen = { id -> navController.navigate(Routes.detail(id)) },
                 onManageTags = { navController.navigate(Routes.TAGS) },
                 onSources = { navController.navigate(Routes.SOURCES) },
@@ -70,6 +75,21 @@ fun FoodFezNavHost(
             AddBySourceScreen(
                 repository = repository,
                 ocrService = ocrService,
+                onDone = {
+                    navController.popBackStack(Routes.LIST, inclusive = false)
+                },
+                onCancel = { navController.popBackStack() }
+            )
+        }
+        composable(
+            route = Routes.ADD_TO_SOURCE,
+            arguments = listOf(navArgument("sourceId") { type = NavType.StringType })
+        ) { entry ->
+            val sourceId = entry.arguments?.getString("sourceId").orEmpty()
+            AddBySourceScreen(
+                repository = repository,
+                ocrService = ocrService,
+                existingSourceId = sourceId,
                 onDone = {
                     navController.popBackStack(Routes.LIST, inclusive = false)
                 },

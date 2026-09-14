@@ -202,6 +202,9 @@ class RecipeRepository(private val context: Context) {
         return _sources.value.find { it.name.equals(needle, ignoreCase = true) }
     }
 
+    fun getSource(id: String): SourceEntry? =
+        _sources.value.find { it.id == id }
+
     fun ensureSource(name: String, imageUri: Uri? = null): SourceEntry {
         val trimmed = name.trim()
         require(trimmed.isNotEmpty()) { "Source name required" }
