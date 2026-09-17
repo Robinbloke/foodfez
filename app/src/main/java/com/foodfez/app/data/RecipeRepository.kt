@@ -47,6 +47,9 @@ class RecipeRepository(private val context: Context) {
     private val _titleDisplayStyle = MutableStateFlow(TitleDisplayStyle.AS_ENTERED)
     val titleDisplayStyle: StateFlow<TitleDisplayStyle> = _titleDisplayStyle.asStateFlow()
 
+    private val _favouritesToTop = MutableStateFlow(false)
+    val favouritesToTop: StateFlow<Boolean> = _favouritesToTop.asStateFlow()
+
     val rootDir: File by lazy { resolveRootDir() }
 
     private fun recipesDir(): File = File(rootDir, "recipes").also { it.mkdirs() }
@@ -118,19 +121,35 @@ class RecipeRepository(private val context: Context) {
         val file = optionsFile()
         if (!file.exists()) {
             _titleDisplayStyle.value = TitleDisplayStyle.AS_ENTERED
+            _favouritesToTop.value = false
             return
         }
         val config = runCatching {
             gson.fromJson(file.readText(), AppOptionsConfig::class.java)
         }.getOrNull()
         _titleDisplayStyle.value = TitleDisplayStyle.fromId(config?.titleDisplayStyle)
+        _favouritesToTop.value = config?.favouritesToTop == true
+    }
+
+    private fun persistOptions() {
+        optionsFile().writeText(
+            gson.toJson(
+                AppOptionsConfig(
+                    titleDisplayStyle = _titleDisplayStyle.value.id,
+                    favouritesToTop = _favouritesToTop.value
+                )
+            )
+        )
     }
 
     fun setTitleDisplayStyle(style: TitleDisplayStyle) {
         _titleDisplayStyle.value = style
-        optionsFile().writeText(
-            gson.toJson(AppOptionsConfig(titleDisplayStyle = style.id))
-        )
+        persistOptions()
+    }
+
+    fun setFavouritesToTop(enabled: Boolean) {
+        _favouritesToTop.value = enabled
+        persistOptions()
     }
 
     private fun loadSources() {
@@ -520,12 +539,15 @@ class RecipeRepository(private val context: Context) {
 
     fun setFavourite(recipeId: String, favourite: Boolean) {
         val recipe = getRecipe(recipeId) ?: return
-        updateRecipe(recipe.copy(favourite = favourite))
+        // Keep updatedAt so favouriting does not reorder the main list.
+        writeRecipe(recipe.normalized().copy(favourite = favourite))
+        reloadRecipes()
     }
 
     fun toggleFavourite(recipeId: String) {
         val recipe = getRecipe(recipeId) ?: return
-        updateRecipe(recipe.copy(favourite = !recipe.favourite))
+        writeRecipe(recipe.normalized().copy(favourite = !recipe.favourite))
+        reloadRecipes()
     }
 
     suspend fun setFoodPic(recipeId: String, uri: Uri): Recipe? = withContext(Dispatchers.IO) {

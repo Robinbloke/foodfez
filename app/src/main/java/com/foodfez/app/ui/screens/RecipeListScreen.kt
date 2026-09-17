@@ -124,6 +124,7 @@ fun RecipeListScreen(
     val commonTags by repository.commonTags.collectAsState()
     val tagGroups by repository.tagGroups.collectAsState()
     val titleStyle by repository.titleDisplayStyle.collectAsState()
+    val favouritesToTop by repository.favouritesToTop.collectAsState()
     val sources by repository.sources.collectAsState()
     var selectedTags by remember { mutableStateOf(setOf<String>()) }
     var selectedGroupIds by remember { mutableStateOf(setOf<String>()) }
@@ -190,9 +191,10 @@ fun RecipeListScreen(
         favouritesOnly,
         selectedSource,
         maxMinutes,
-        selectedMethods
+        selectedMethods,
+        favouritesToTop
     ) {
-        recipes.filter { recipe ->
+        val matched = recipes.filter { recipe ->
             val effective = recipe.effectiveTags()
             val selectedGroups = tagGroups.filter { group ->
                 selectedGroupIds.any { it.equals(group.id, ignoreCase = true) }
@@ -207,6 +209,11 @@ fun RecipeListScreen(
             }
             val methodOk = CookingMethods.recipeMatchesFilter(recipe, selectedMethods)
             favOk && tagsOk && sourceOk && timeOk && methodOk
+        }
+        if (favouritesToTop) {
+            matched.sortedByDescending { it.favourite }
+        } else {
+            matched
         }
     }
     val sourceOptions = remember(recipes) { repository.knownSources() }

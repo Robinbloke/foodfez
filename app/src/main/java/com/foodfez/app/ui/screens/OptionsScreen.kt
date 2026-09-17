@@ -6,16 +6,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -36,6 +40,7 @@ fun OptionsScreen(
     onBack: () -> Unit
 ) {
     val style by repository.titleDisplayStyle.collectAsState()
+    val favouritesToTop by repository.favouritesToTop.collectAsState()
 
     Scaffold(
         topBar = {
@@ -53,7 +58,8 @@ fun OptionsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp),
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
@@ -65,7 +71,7 @@ fun OptionsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Column(Modifier.selectableGroup()) {
+            Column(modifier = Modifier.selectableGroup()) {
                 TitleDisplayStyle.entries.forEach { option ->
                     Row(
                         modifier = Modifier
@@ -92,6 +98,31 @@ fun OptionsScreen(
                         }
                     }
                 }
+            }
+
+            HorizontalDivider()
+
+            Text(
+                "Favourites",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Favourites to top", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "When on, favourited recipes appear first on the main list. When off, favourites do not change list order.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = favouritesToTop,
+                    onCheckedChange = { repository.setFavouritesToTop(it) }
+                )
             }
         }
     }
