@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -141,6 +142,8 @@ fun RecipeListScreen(
     var rescanning by remember { mutableStateOf(false) }
     var addChooserOpen by remember { mutableStateOf(false) }
     var pickSourceOpen by remember { mutableStateOf(false) }
+    var scrollFavouriteId by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
 
     LaunchedEffect(pendingSourceFilter) {
         val source = pendingSourceFilter ?: return@LaunchedEffect
@@ -216,6 +219,15 @@ fun RecipeListScreen(
             matched
         }
     }
+
+    LaunchedEffect(filtered, scrollFavouriteId) {
+        val id = scrollFavouriteId ?: return@LaunchedEffect
+        val index = filtered.indexOfFirst { it.id == id }
+        if (index < 0) return@LaunchedEffect
+        listState.animateScrollToItem(index)
+        scrollFavouriteId = null
+    }
+
     val sourceOptions = remember(recipes) { repository.knownSources() }
     val ungroupedTags = remember(commonTags, tagGroups) {
         TagGroups.ungrouped(commonTags, tagGroups)
@@ -807,6 +819,7 @@ fun RecipeListScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     contentPadding = PaddingValues(
                         start = 12.dp,
                         top = 12.dp,
@@ -822,7 +835,13 @@ fun RecipeListScreen(
                             titleStyle = titleStyle,
                             onClick = { onOpen(recipe.id) },
                             onEdit = { editingRecipe = recipe },
-                            onToggleFavourite = { repository.toggleFavourite(recipe.id) }
+                            onToggleFavourite = {
+                                val favouriting = !recipe.favourite
+                                repository.toggleFavourite(recipe.id)
+                                if (favouritesToTop && favouriting) {
+                                    scrollFavouriteId = recipe.id
+                                }
+                            }
                         )
                     }
                 }
