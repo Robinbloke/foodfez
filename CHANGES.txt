@@ -8,6 +8,8 @@ Change cooking time to a dropdown selection and updated timing to more manageabl
 Add cooking method filter as a dropdown using an icon
 Added confirmation popup for menu item edit changes reached from text view
 Clicking on a source in the source menu makes that source the filter and returns back to the main list
+Added option to Filter favourites to top, for automatic list updates when heart is clicked
+
 
 
 
