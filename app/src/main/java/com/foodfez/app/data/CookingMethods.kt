@@ -3,32 +3,40 @@ package com.foodfez.app.data
 import java.util.Locale
 
 /**
- * Cooking-method filter values and fuzzy text matching
- * (spaces / hyphens / compacted forms, e.g. air fryer, air-fryer, airfryer).
- * Selected methods are stored as recipe tags (same display names).
+ * Cooking-method tags and list filtering.
+ * Filter matches only the explicit Method tag on a recipe (not OCR/body text).
+ * Alias helpers remain for recognizing method names with spaces/hyphens.
  */
 object CookingMethods {
 
     const val OTHER = "Other"
 
-    /** Dropdown / filter options, alphabetical. */
-    val FILTER_OPTIONS = listOf(
+    /** Methods shown in the list filter menu (order as displayed). */
+    val FILTER_MENU_OPTIONS = listOf(
+        "Air Fryer",
+        "Grill",
+        "Microwave",
+        "Oven",
+        "Sauce pan",
+        "Steaming",
+        "Other"
+    )
+
+    /** All methods that can be saved on a recipe (includes Frying Pan for edit). */
+    val EDIT_OPTIONS = listOf(
         "Air Fryer",
         "Frying Pan",
         "Grill",
         "Microwave",
-        "Other",
         "Oven",
         "Sauce pan",
         "Steaming"
     )
 
-    /** Methods that can be saved on a recipe (excludes filter-only Other). */
-    val EDIT_OPTIONS = FILTER_OPTIONS.filterNot { it.equals(OTHER, ignoreCase = true) }
+    /** @deprecated Use FILTER_MENU_OPTIONS; kept for older alphabetical lists. */
+    val FILTER_OPTIONS = (FILTER_MENU_OPTIONS).sorted()
 
-    private val knownWithoutOther = EDIT_OPTIONS
-
-    /** Search terms per method. */
+    /** Search terms per method (for compact/alias recognition). */
     private val aliases: Map<String, List<String>> = mapOf(
         "Air Fryer" to listOf("air fryer", "air-fryer", "airfryer"),
         "Frying Pan" to listOf(
@@ -47,9 +55,16 @@ object CookingMethods {
             .replace(Regex("""[\s\-_]+"""), "")
     }
 
+    fun displayLabel(method: String): String {
+        return if (method.equals("Sauce pan", ignoreCase = true)) "Saucepan" else method
+    }
+
     fun canonicalMethod(raw: String): String? {
-        val key = raw.trim().lowercase(Locale.ROOT)
-        return EDIT_OPTIONS.find { it.lowercase(Locale.ROOT) == key }
+        val key = compact(raw)
+        return EDIT_OPTIONS.find { compact(it) == key }
+            ?: FILTER_MENU_OPTIONS.find {
+                !it.equals(OTHER, ignoreCase = true) && compact(it) == key
+            }
     }
 
     fun isMethodTag(tag: String): Boolean = canonicalMethod(tag) != null
@@ -85,33 +100,22 @@ object CookingMethods {
         }
     }
 
-    fun recipeSearchBlob(recipe: Recipe): String {
-        return buildString {
-            append(recipe.fullText)
-            append('\n')
-            append(recipe.name)
-            append('\n')
-            recipe.effectiveTags().forEach { tag ->
-                append(tag)
-                append('\n')
-            }
-        }
-    }
-
-    fun recipeMentionsMethod(recipe: Recipe, method: String): Boolean {
-        methodFromTags(recipe.effectiveTags())?.let { stored ->
-            return stored.equals(method, ignoreCase = true)
-        }
-        return textMentionsMethod(recipeSearchBlob(recipe), method)
-    }
-
-    /** null selected = any method. */
+    /**
+     * List filter: only the Method tag counts.
+     * "Other" means no Method tag is set. Body/OCR text is ignored.
+     */
     fun recipeMatchesFilter(recipe: Recipe, selectedMethod: String?): Boolean {
         if (selectedMethod.isNullOrBlank()) return true
+        val stored = methodFromTags(recipe.effectiveTags())
         if (selectedMethod.equals(OTHER, ignoreCase = true)) {
-            methodFromTags(recipe.effectiveTags())?.let { return false }
-            return knownWithoutOther.none { textMentionsMethod(recipeSearchBlob(recipe), it) }
+            return stored == null
         }
-        return recipeMentionsMethod(recipe, selectedMethod)
+        return stored != null && stored.equals(selectedMethod, ignoreCase = true)
+    }
+
+    /** Empty set = any method. Otherwise match if any selected method matches. */
+    fun recipeMatchesFilter(recipe: Recipe, selectedMethods: Set<String>): Boolean {
+        if (selectedMethods.isEmpty()) return true
+        return selectedMethods.any { recipeMatchesFilter(recipe, it) }
     }
 }

@@ -49,7 +49,7 @@ class CookingMethodsTest {
     }
 
     @Test
-    fun otherMeansNoKnownMethod() {
+    fun otherMeansNoMethodTag() {
         val recipe = Recipe(
             id = "1",
             name = "Salad",
@@ -59,9 +59,9 @@ class CookingMethodsTest {
         assertTrue(CookingMethods.recipeMatchesFilter(recipe, "Other"))
         assertFalse(CookingMethods.recipeMatchesFilter(recipe, "Oven"))
 
-        val ovenRecipe = recipe.copy(fullText = "Roast in the oven until golden.")
-        assertFalse(CookingMethods.recipeMatchesFilter(ovenRecipe, "Other"))
-        assertTrue(CookingMethods.recipeMatchesFilter(ovenRecipe, "Oven"))
+        val ovenTagged = recipe.copy(customTags = listOf("Oven"))
+        assertFalse(CookingMethods.recipeMatchesFilter(ovenTagged, "Other"))
+        assertTrue(CookingMethods.recipeMatchesFilter(ovenTagged, "Oven"))
     }
 
     @Test
@@ -83,7 +83,20 @@ class CookingMethodsTest {
     }
 
     @Test
-    fun explicitMethodTagBeatsTextSearch() {
+    fun filterIgnoresBodyTextWithoutMethodTag() {
+        val recipe = Recipe(
+            id = "1",
+            name = "Cajun style prawns",
+            fullText = "Cook in the microwave for 2 minutes.",
+            imageFileName = "1.jpg"
+        )
+        assertFalse(CookingMethods.recipeMatchesFilter(recipe, "Microwave"))
+        assertTrue(CookingMethods.recipeMatchesFilter(recipe, "Other"))
+        assertTrue(CookingMethods.recipeMatchesFilter(recipe, setOf("Microwave", "Other")))
+    }
+
+    @Test
+    fun filterUsesOnlyExplicitMethodTag() {
         val recipe = Recipe(
             id = "1",
             name = "Dish",
@@ -93,5 +106,6 @@ class CookingMethodsTest {
         )
         assertTrue(CookingMethods.recipeMatchesFilter(recipe, "Oven"))
         assertFalse(CookingMethods.recipeMatchesFilter(recipe, "Microwave"))
+        assertFalse(CookingMethods.recipeMatchesFilter(recipe, "Other"))
     }
 }

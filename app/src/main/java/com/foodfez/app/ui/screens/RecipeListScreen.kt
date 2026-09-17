@@ -3,6 +3,7 @@ package com.foodfez.app.ui.screens
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
@@ -75,10 +77,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.foodfez.app.R
 import com.foodfez.app.data.CookingMethods
 import com.foodfez.app.data.OcrService
 import com.foodfez.app.data.Recipe
@@ -122,7 +126,7 @@ fun RecipeListScreen(
     var favouritesOnly by remember { mutableStateOf(false) }
     var selectedSource by remember { mutableStateOf<String?>(null) }
     var maxMinutes by remember { mutableStateOf<Int?>(null) }
-    var selectedMethod by remember { mutableStateOf<String?>(null) }
+    var selectedMethods by remember { mutableStateOf(setOf<String>()) }
     var sourceMenuOpen by remember { mutableStateOf(false) }
     var timeMenuOpen by remember { mutableStateOf(false) }
     var methodMenuOpen by remember { mutableStateOf(false) }
@@ -175,7 +179,7 @@ fun RecipeListScreen(
         favouritesOnly,
         selectedSource,
         maxMinutes,
-        selectedMethod
+        selectedMethods
     ) {
         recipes.filter { recipe ->
             val effective = recipe.effectiveTags()
@@ -190,7 +194,7 @@ fun RecipeListScreen(
                 val minutes = TagUtils.recipeMinutes(effective)
                 minutes != null && minutes <= maxMinutes!!
             }
-            val methodOk = CookingMethods.recipeMatchesFilter(recipe, selectedMethod)
+            val methodOk = CookingMethods.recipeMatchesFilter(recipe, selectedMethods)
             favOk && tagsOk && sourceOk && timeOk && methodOk
         }
     }
@@ -558,81 +562,6 @@ fun RecipeListScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 0.dp)
-                    .padding(bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ExposedDropdownMenuBox(
-                    expanded = methodMenuOpen,
-                    onExpandedChange = { methodMenuOpen = it },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    val methodDisplay = selectedMethod ?: "Any method"
-                    val methodInteraction = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .menuAnchor()
-                            .fillMaxWidth()
-                            .height(OutlinedTextFieldDefaults.MinHeight)
-                    ) {
-                        OutlinedTextFieldDefaults.DecorationBox(
-                            value = methodDisplay,
-                            innerTextField = {
-                                Text(
-                                    text = methodDisplay,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            },
-                            enabled = true,
-                            singleLine = true,
-                            visualTransformation = VisualTransformation.None,
-                            interactionSource = methodInteraction,
-                            label = { Text("Method") },
-                            trailingIcon = {
-                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = methodMenuOpen)
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(),
-                            container = {
-                                OutlinedTextFieldDefaults.ContainerBox(
-                                    enabled = true,
-                                    isError = false,
-                                    interactionSource = methodInteraction,
-                                    colors = OutlinedTextFieldDefaults.colors()
-                                )
-                            }
-                        )
-                    }
-                    ExposedDropdownMenu(
-                        expanded = methodMenuOpen,
-                        onDismissRequest = { methodMenuOpen = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Any method") },
-                            onClick = {
-                                selectedMethod = null
-                                methodMenuOpen = false
-                            }
-                        )
-                        CookingMethods.FILTER_OPTIONS.forEach { method ->
-                            DropdownMenuItem(
-                                text = { Text(method) },
-                                onClick = {
-                                    selectedMethod = method
-                                    methodMenuOpen = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -643,7 +572,7 @@ fun RecipeListScreen(
                     selectedGroupIds.isNotEmpty() ||
                     selectedSource != null ||
                     maxMinutes != null ||
-                    selectedMethod != null
+                    selectedMethods.isNotEmpty()
                 FilterChip(
                     selected = false,
                     enabled = filtersActive,
@@ -654,7 +583,7 @@ fun RecipeListScreen(
                         focusedGroupId = null
                         selectedSource = null
                         maxMinutes = null
-                        selectedMethod = null
+                        selectedMethods = emptySet()
                     },
                     label = {
                         Icon(
@@ -684,6 +613,90 @@ fun RecipeListScreen(
                         selectedLeadingIconColor = Color(0xFFC23B22)
                     )
                 )
+                Box {
+                    val methodToolbarIcon = when {
+                        selectedMethods.size == 1 ->
+                            methodFilterIconRes(selectedMethods.first())
+                        else -> R.drawable.method_any
+                    }
+                    IconButton(onClick = { methodMenuOpen = true }) {
+                        Image(
+                            painter = painterResource(methodToolbarIcon),
+                            contentDescription = "Filter by method",
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = methodMenuOpen,
+                        onDismissRequest = { methodMenuOpen = false },
+                        modifier = Modifier.widthIn(min = 280.dp)
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(R.drawable.method_any),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                    Text("Any", modifier = Modifier.weight(1f))
+                                    if (selectedMethods.isEmpty()) {
+                                        Icon(
+                                            Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            },
+                            onClick = { selectedMethods = emptySet() }
+                        )
+                        CookingMethods.FILTER_MENU_OPTIONS.forEach { method ->
+                            val selected = selectedMethods.any {
+                                it.equals(method, ignoreCase = true)
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Image(
+                                            painter = painterResource(methodFilterIconRes(method)),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                        Text(
+                                            CookingMethods.displayLabel(method),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (selected) {
+                                            Icon(
+                                                Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    selectedMethods = if (selected) {
+                                        selectedMethods.filterNot {
+                                            it.equals(method, ignoreCase = true)
+                                        }.toSet()
+                                    } else {
+                                        selectedMethods + method
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
                 tagGroups.forEach { group ->
                     val groupSelected = selectedGroupIds.any {
                         it.equals(group.id, ignoreCase = true)
@@ -891,5 +904,18 @@ private fun RecipeCard(
                 }
             }
         }
+    }
+}
+
+private fun methodFilterIconRes(method: String): Int {
+    return when (CookingMethods.compact(method)) {
+        "airfryer" -> R.drawable.method_air_fryer
+        "grill", "grilling" -> R.drawable.method_grill
+        "microwave" -> R.drawable.method_microwave
+        "oven" -> R.drawable.method_oven
+        "saucepan" -> R.drawable.method_saucepan
+        "steaming", "steam", "steamed" -> R.drawable.method_steaming
+        "other" -> R.drawable.method_other
+        else -> R.drawable.method_any
     }
 }
