@@ -1,0 +1,97 @@
+package com.foodfez.app.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CookingMethodsTest {
+
+    @Test
+    fun optionsAreAlphabetical() {
+        assertTrue(
+            CookingMethods.FILTER_OPTIONS == CookingMethods.FILTER_OPTIONS.sorted()
+        )
+    }
+
+    @Test
+    fun compactStripsSpacesAndHyphens() {
+        assertTrue(CookingMethods.compact("Air Fryer") == "airfryer")
+        assertTrue(CookingMethods.compact("air-fryer") == "airfryer")
+        assertTrue(CookingMethods.compact("airfryer") == "airfryer")
+        assertTrue(CookingMethods.compact("Sauce pan") == "saucepan")
+    }
+
+    @Test
+    fun matchesAirFryerVariants() {
+        assertTrue(CookingMethods.textMentionsMethod("Cook in the air fryer for 12 mins", "Air Fryer"))
+        assertTrue(CookingMethods.textMentionsMethod("Use an air-fryer basket", "Air Fryer"))
+        assertTrue(CookingMethods.textMentionsMethod("Preheat airfryer to 180C", "Air Fryer"))
+        assertFalse(CookingMethods.textMentionsMethod("Bake in the oven", "Air Fryer"))
+    }
+
+    @Test
+    fun matchesSaucePanAndFryingPan() {
+        assertTrue(CookingMethods.textMentionsMethod("Heat oil in a saucepan", "Sauce pan"))
+        assertTrue(CookingMethods.textMentionsMethod("sauce-pan over medium heat", "Sauce pan"))
+        assertTrue(CookingMethods.textMentionsMethod("Fry in a frying pan", "Frying Pan"))
+        assertTrue(CookingMethods.textMentionsMethod("use a frypan", "Frying Pan"))
+    }
+
+    @Test
+    fun matchesGrillSteamingOvenMicrowave() {
+        assertTrue(CookingMethods.textMentionsMethod("Finish under the grill", "Grill"))
+        assertTrue(CookingMethods.textMentionsMethod("Grilling for 5 minutes", "Grill"))
+        assertTrue(CookingMethods.textMentionsMethod("Steam the vegetables", "Steaming"))
+        assertTrue(CookingMethods.textMentionsMethod("Steaming works well", "Steaming"))
+        assertTrue(CookingMethods.textMentionsMethod("Bake in a hot oven", "Oven"))
+        assertTrue(CookingMethods.textMentionsMethod("Microwave on high", "Microwave"))
+    }
+
+    @Test
+    fun otherMeansNoKnownMethod() {
+        val recipe = Recipe(
+            id = "1",
+            name = "Salad",
+            fullText = "Toss leaves with dressing and serve cold.",
+            imageFileName = "1.jpg"
+        )
+        assertTrue(CookingMethods.recipeMatchesFilter(recipe, "Other"))
+        assertFalse(CookingMethods.recipeMatchesFilter(recipe, "Oven"))
+
+        val ovenRecipe = recipe.copy(fullText = "Roast in the oven until golden.")
+        assertFalse(CookingMethods.recipeMatchesFilter(ovenRecipe, "Other"))
+        assertTrue(CookingMethods.recipeMatchesFilter(ovenRecipe, "Oven"))
+    }
+
+    @Test
+    fun storesAndReplacesMethodTags() {
+        assertTrue(CookingMethods.isMethodTag("Air Fryer"))
+        assertFalse(CookingMethods.isMethodTag("Chicken"))
+        assertEquals(
+            listOf("Oven", "Chicken"),
+            CookingMethods.withCookingMethod(listOf("Chicken", "Grill"), "Oven")
+        )
+        assertEquals(
+            listOf("Chicken"),
+            CookingMethods.withCookingMethod(listOf("Chicken", "Oven"), null)
+        )
+        assertEquals(
+            "Oven",
+            CookingMethods.methodFromTags(listOf("Chicken", "Oven", "60 Mins"))
+        )
+    }
+
+    @Test
+    fun explicitMethodTagBeatsTextSearch() {
+        val recipe = Recipe(
+            id = "1",
+            name = "Dish",
+            fullText = "Cook in the microwave for 2 minutes.",
+            imageFileName = "1.jpg",
+            customTags = listOf("Oven")
+        )
+        assertTrue(CookingMethods.recipeMatchesFilter(recipe, "Oven"))
+        assertFalse(CookingMethods.recipeMatchesFilter(recipe, "Microwave"))
+    }
+}

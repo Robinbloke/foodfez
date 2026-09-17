@@ -55,7 +55,7 @@ fun HelpScreen(onBack: () -> Unit) {
         HelpSlide(
             R.drawable.help_slide_4,
             "Find recipes fast",
-            "Filter by source, maximum time, favourites, and tag groups (e.g. Meat → Chicken). Tap ⊘ to clear filters. Open a recipe to pinch-zoom the page, or switch to details for the text and edit cog."
+            "Filter by source, method, maximum time, favourites, and tag groups (e.g. Meat → Chicken). Tap ⊘ to clear filters. Open a recipe to pinch-zoom the page, or switch to details for the text and edit cog."
         ),
         HelpSlide(
             R.drawable.help_slide_5,

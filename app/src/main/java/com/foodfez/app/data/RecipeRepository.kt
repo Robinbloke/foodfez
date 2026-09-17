@@ -358,7 +358,7 @@ class RecipeRepository(private val context: Context) {
     /** Add non-time tags to the common list so they appear in filters / Manage tags. */
     fun ensureCommonTags(tags: Iterable<String>) {
         val additions = TagUtils.normalizeTags(tags)
-            .filter { TagUtils.minutesFromTag(it) == null }
+            .filter { TagUtils.minutesFromTag(it) == null && !CookingMethods.isMethodTag(it) }
         if (additions.isEmpty()) return
         val merged = TagUtils.normalizeTags(_commonTags.value + additions)
         if (merged == _commonTags.value) return

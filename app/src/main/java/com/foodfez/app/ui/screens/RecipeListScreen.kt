@@ -79,6 +79,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.foodfez.app.data.CookingMethods
 import com.foodfez.app.data.OcrService
 import com.foodfez.app.data.Recipe
 import com.foodfez.app.data.RecipeRepository
@@ -121,8 +122,10 @@ fun RecipeListScreen(
     var favouritesOnly by remember { mutableStateOf(false) }
     var selectedSource by remember { mutableStateOf<String?>(null) }
     var maxMinutes by remember { mutableStateOf<Int?>(null) }
+    var selectedMethod by remember { mutableStateOf<String?>(null) }
     var sourceMenuOpen by remember { mutableStateOf(false) }
     var timeMenuOpen by remember { mutableStateOf(false) }
+    var methodMenuOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var editingRecipe by remember { mutableStateOf<Recipe?>(null) }
     var rescanning by remember { mutableStateOf(false) }
@@ -171,7 +174,8 @@ fun RecipeListScreen(
         tagGroups,
         favouritesOnly,
         selectedSource,
-        maxMinutes
+        maxMinutes,
+        selectedMethod
     ) {
         recipes.filter { recipe ->
             val effective = recipe.effectiveTags()
@@ -186,7 +190,8 @@ fun RecipeListScreen(
                 val minutes = TagUtils.recipeMinutes(effective)
                 minutes != null && minutes <= maxMinutes!!
             }
-            favOk && tagsOk && sourceOk && timeOk
+            val methodOk = CookingMethods.recipeMatchesFilter(recipe, selectedMethod)
+            favOk && tagsOk && sourceOk && timeOk && methodOk
         }
     }
     val sourceOptions = remember(recipes) { repository.knownSources() }
@@ -553,6 +558,81 @@ fun RecipeListScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 0.dp)
+                    .padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ExposedDropdownMenuBox(
+                    expanded = methodMenuOpen,
+                    onExpandedChange = { methodMenuOpen = it },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val methodDisplay = selectedMethod ?: "Any method"
+                    val methodInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .menuAnchor()
+                            .fillMaxWidth()
+                            .height(OutlinedTextFieldDefaults.MinHeight)
+                    ) {
+                        OutlinedTextFieldDefaults.DecorationBox(
+                            value = methodDisplay,
+                            innerTextField = {
+                                Text(
+                                    text = methodDisplay,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            },
+                            enabled = true,
+                            singleLine = true,
+                            visualTransformation = VisualTransformation.None,
+                            interactionSource = methodInteraction,
+                            label = { Text("Method") },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = methodMenuOpen)
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(),
+                            container = {
+                                OutlinedTextFieldDefaults.ContainerBox(
+                                    enabled = true,
+                                    isError = false,
+                                    interactionSource = methodInteraction,
+                                    colors = OutlinedTextFieldDefaults.colors()
+                                )
+                            }
+                        )
+                    }
+                    ExposedDropdownMenu(
+                        expanded = methodMenuOpen,
+                        onDismissRequest = { methodMenuOpen = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Any method") },
+                            onClick = {
+                                selectedMethod = null
+                                methodMenuOpen = false
+                            }
+                        )
+                        CookingMethods.FILTER_OPTIONS.forEach { method ->
+                            DropdownMenuItem(
+                                text = { Text(method) },
+                                onClick = {
+                                    selectedMethod = method
+                                    methodMenuOpen = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -562,7 +642,8 @@ fun RecipeListScreen(
                     selectedTags.isNotEmpty() ||
                     selectedGroupIds.isNotEmpty() ||
                     selectedSource != null ||
-                    maxMinutes != null
+                    maxMinutes != null ||
+                    selectedMethod != null
                 FilterChip(
                     selected = false,
                     enabled = filtersActive,
@@ -573,6 +654,7 @@ fun RecipeListScreen(
                         focusedGroupId = null
                         selectedSource = null
                         maxMinutes = null
+                        selectedMethod = null
                     },
                     label = {
                         Icon(

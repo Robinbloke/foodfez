@@ -59,10 +59,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.foodfez.app.data.CookingMethods
 import com.foodfez.app.data.Recipe
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.TagUtils
 import com.foodfez.app.data.TitleDisplay
+import com.foodfez.app.ui.components.CookingMethodDropdown
 import com.foodfez.app.ui.components.CookingTimeDropdown
 import kotlinx.coroutines.launch
 
@@ -260,6 +262,12 @@ fun RecipeDetailScreen(
                             selectedTags = TagUtils.withCookingTimeMinutes(selectedTags, minutes).toSet()
                         }
                     )
+                    CookingMethodDropdown(
+                        selectedMethod = CookingMethods.methodFromTags(selectedTags),
+                        onSelected = { method ->
+                            selectedTags = CookingMethods.withCookingMethod(selectedTags, method).toSet()
+                        }
+                    )
                     Text("Tags", style = MaterialTheme.typography.titleSmall)
                     Text(
                         "Edits are stored in custom tags so rescans keep them.",
@@ -267,8 +275,10 @@ fun RecipeDetailScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     val allTags = TagUtils.normalizeTags(
-                        TagUtils.withoutTimeTags(
-                            commonTags + recipe.tags + recipe.customTags + selectedTags
+                        CookingMethods.withoutMethodTags(
+                            TagUtils.withoutTimeTags(
+                                commonTags + recipe.tags + recipe.customTags + selectedTags
+                            )
                         )
                     )
                     allTags.chunked(3).forEach { rowTags ->
@@ -301,7 +311,10 @@ fun RecipeDetailScreen(
                         TextButton(
                             onClick = {
                                 val value = TagUtils.normalizeTag(draftTag)
-                                if (value.isNotEmpty() && !TagUtils.isTimeTag(value)) {
+                                if (value.isNotEmpty() &&
+                                    !TagUtils.isTimeTag(value) &&
+                                    !CookingMethods.isMethodTag(value)
+                                ) {
                                     selectedTags = TagUtils.normalizeTags(selectedTags + value).toSet()
                                     draftTag = ""
                                 }

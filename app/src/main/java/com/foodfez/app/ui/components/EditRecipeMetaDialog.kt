@@ -29,9 +29,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.foodfez.app.data.CookingMethods
 import com.foodfez.app.data.Recipe
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.TagUtils
+import com.foodfez.app.ui.components.CookingMethodDropdown
+import com.foodfez.app.ui.components.CookingTimeDropdown
 
 data class EditRecipeResult(
     val name: String,
@@ -64,7 +67,9 @@ fun EditRecipeMetaDialog(
 
     val existingFoodPic = repository.foodPicFileFor(recipe)
     val allTags = TagUtils.normalizeTags(
-        TagUtils.withoutTimeTags(commonTags + recipe.tags + recipe.customTags + selectedTags)
+        CookingMethods.withoutMethodTags(
+            TagUtils.withoutTimeTags(commonTags + recipe.tags + recipe.customTags + selectedTags)
+        )
     )
 
     val foodPicker = rememberLauncherForActivityResult(
@@ -132,6 +137,12 @@ fun EditRecipeMetaDialog(
                     selectedMinutes = TagUtils.recipeMinutes(selectedTags),
                     onSelected = { minutes ->
                         selectedTags = TagUtils.withCookingTimeMinutes(selectedTags, minutes).toSet()
+                    }
+                )
+                CookingMethodDropdown(
+                    selectedMethod = CookingMethods.methodFromTags(selectedTags),
+                    onSelected = { method ->
+                        selectedTags = CookingMethods.withCookingMethod(selectedTags, method).toSet()
                     }
                 )
 
@@ -205,7 +216,10 @@ fun EditRecipeMetaDialog(
                     TextButton(
                         onClick = {
                             val value = TagUtils.normalizeTag(draftTag)
-                            if (value.isNotEmpty() && !TagUtils.isTimeTag(value)) {
+                            if (value.isNotEmpty() &&
+                                !TagUtils.isTimeTag(value) &&
+                                !CookingMethods.isMethodTag(value)
+                            ) {
                                 selectedTags = TagUtils.normalizeTags(selectedTags + value).toSet()
                                 draftTag = ""
                             }

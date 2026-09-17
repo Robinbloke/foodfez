@@ -53,6 +53,8 @@ import com.foodfez.app.data.ParsedRecipe
 import com.foodfez.app.data.RecipeParser
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.TagUtils
+import com.foodfez.app.data.CookingMethods
+import com.foodfez.app.ui.components.CookingMethodDropdown
 import com.foodfez.app.ui.components.CookingTimeDropdown
 import kotlinx.coroutines.launch
 import java.io.File
@@ -287,6 +289,12 @@ fun AddRecipeScreen(
                         selectedTags = TagUtils.withCookingTimeMinutes(selectedTags, minutes).toSet()
                     }
                 )
+                CookingMethodDropdown(
+                    selectedMethod = CookingMethods.methodFromTags(selectedTags),
+                    onSelected = { method ->
+                        selectedTags = CookingMethods.withCookingMethod(selectedTags, method).toSet()
+                    }
+                )
 
                 Text("Food picture (list thumbnail)", style = MaterialTheme.typography.titleSmall)
                 Text(
@@ -325,12 +333,16 @@ fun AddRecipeScreen(
                 Text("Tags", style = MaterialTheme.typography.titleSmall)
                 FlowTagPicker(
                     allTags = TagUtils.normalizeTags(
-                        TagUtils.withoutTimeTags(commonTags + selectedTags)
+                        CookingMethods.withoutMethodTags(
+                            TagUtils.withoutTimeTags(commonTags + selectedTags)
+                        )
                     ),
                     selected = selectedTags,
                     onToggle = { tag ->
                         val normalized = TagUtils.normalizeTag(tag)
-                        if (TagUtils.isTimeTag(normalized)) return@FlowTagPicker
+                        if (TagUtils.isTimeTag(normalized) || CookingMethods.isMethodTag(normalized)) {
+                            return@FlowTagPicker
+                        }
                         selectedTags = if (TagUtils.containsTag(selectedTags, normalized)) {
                             selectedTags.filterNot { it.equals(normalized, ignoreCase = true) }.toSet()
                         } else {
