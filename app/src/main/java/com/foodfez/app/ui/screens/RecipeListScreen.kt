@@ -73,7 +73,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -619,13 +621,31 @@ fun RecipeListScreen(
                             methodFilterIconRes(selectedMethods.first())
                         else -> R.drawable.method_any
                     }
-                    IconButton(onClick = { methodMenuOpen = true }) {
-                        Image(
-                            painter = painterResource(methodToolbarIcon),
-                            contentDescription = "Filter by method",
-                            modifier = Modifier.size(28.dp)
+                    val methodsActive = selectedMethods.isNotEmpty()
+                    val methodIconTint = ColorFilter.tint(
+                        if (methodsActive) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        blendMode = BlendMode.SrcIn
+                    )
+                    FilterChip(
+                        selected = methodsActive,
+                        onClick = { methodMenuOpen = true },
+                        label = {
+                            Image(
+                                painter = painterResource(methodToolbarIcon),
+                                contentDescription = "Filter by method",
+                                modifier = Modifier.size(20.dp),
+                                colorFilter = methodIconTint
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                            selectedLabelColor = MaterialTheme.colorScheme.primary
                         )
-                    }
+                    )
                     DropdownMenu(
                         expanded = methodMenuOpen,
                         onDismissRequest = { methodMenuOpen = false },
