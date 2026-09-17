@@ -1,6 +1,8 @@
 package com.foodfez.app.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -17,6 +19,8 @@ import com.foodfez.app.ui.screens.OptionsScreen
 import com.foodfez.app.ui.screens.RecipeDetailScreen
 import com.foodfez.app.ui.screens.RecipeListScreen
 import com.foodfez.app.ui.screens.SourcesScreen
+
+private const val FILTER_SOURCE_KEY = "filter_source"
 
 object Routes {
     const val LIST = "list"
@@ -42,7 +46,10 @@ fun FoodFezNavHost(
     val navController = rememberNavController()
 
     NavHost(navController = navController, startDestination = Routes.LIST) {
-        composable(Routes.LIST) {
+        composable(Routes.LIST) { entry ->
+            val pendingSourceFilter by entry.savedStateHandle
+                .getStateFlow<String?>(FILTER_SOURCE_KEY, null)
+                .collectAsState()
             RecipeListScreen(
                 repository = repository,
                 ocrService = ocrService,
@@ -56,7 +63,11 @@ fun FoodFezNavHost(
                 onSources = { navController.navigate(Routes.SOURCES) },
                 onOptions = { navController.navigate(Routes.OPTIONS) },
                 onHelp = { navController.navigate(Routes.HELP) },
-                onAbout = { navController.navigate(Routes.ABOUT) }
+                onAbout = { navController.navigate(Routes.ABOUT) },
+                pendingSourceFilter = pendingSourceFilter,
+                onPendingSourceFilterConsumed = {
+                    entry.savedStateHandle.remove<String>(FILTER_SOURCE_KEY)
+                }
             )
         }
         composable(Routes.ADD) {
@@ -116,7 +127,12 @@ fun FoodFezNavHost(
         composable(Routes.SOURCES) {
             SourcesScreen(
                 repository = repository,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onSelectSource = { sourceName ->
+                    navController.getBackStackEntry(Routes.LIST)
+                        .savedStateHandle[FILTER_SOURCE_KEY] = sourceName
+                    navController.popBackStack()
+                }
             )
         }
         composable(Routes.OPTIONS) {

@@ -1,6 +1,7 @@
 package com.foodfez.app.ui.screens
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -113,6 +114,7 @@ fun RecipeDetailScreen(
     var foodPicUri by remember { mutableStateOf<Uri?>(null) }
     var clearFoodPic by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmSaveChanges by remember { mutableStateOf(false) }
 
     val foodPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -131,6 +133,77 @@ fun RecipeDetailScreen(
     val detailsFoodIcon = repository.foodPicFileFor(recipe)
         ?: repository.listImageFileFor(recipe)
 
+    val editDirty = remember(
+        name,
+        source,
+        reference,
+        fullText,
+        selectedTags,
+        foodPicUri,
+        clearFoodPic,
+        recipe
+    ) {
+        name != recipe.name ||
+            source != recipe.source ||
+            reference != recipe.reference ||
+            fullText != recipe.fullText ||
+            TagUtils.normalizeTags(selectedTags) !=
+            TagUtils.normalizeTags(recipe.effectiveTags()) ||
+            foodPicUri != null ||
+            clearFoodPic
+    }
+
+    fun discardEditChanges() {
+        name = recipe.name
+        source = recipe.source
+        reference = recipe.reference
+        fullText = recipe.fullText
+        selectedTags = recipe.effectiveTags().toSet()
+        draftTag = ""
+        foodPicUri = null
+        clearFoodPic = false
+        viewMode = RecipeViewMode.Details
+    }
+
+    fun saveEditChanges(onDone: () -> Unit = { viewMode = RecipeViewMode.Details }) {
+        scope.launch {
+            repository.updateRecipe(
+                recipe.withSelectedTags(selectedTags).copy(
+                    name = name.trim().ifBlank { "Untitled recipe" },
+                    source = source.trim(),
+                    reference = reference.trim(),
+                    fullText = fullText
+                )
+            )
+            repository.ensureCommonTags(selectedTags)
+            when {
+                clearFoodPic -> repository.clearFoodPic(recipe.id)
+                foodPicUri != null -> repository.setFoodPic(recipe.id, foodPicUri!!)
+            }
+            foodPicUri = null
+            clearFoodPic = false
+            onDone()
+        }
+    }
+
+    fun leaveEdit() {
+        if (editDirty) {
+            confirmSaveChanges = true
+        } else {
+            viewMode = RecipeViewMode.Details
+        }
+    }
+
+    fun requestBack() {
+        if (viewMode == RecipeViewMode.Edit) {
+            leaveEdit()
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler { requestBack() }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -140,7 +213,7 @@ fun RecipeDetailScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { requestBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -337,34 +410,20 @@ fun RecipeDetailScreen(
                             .height(280.dp)
                     )
                     Button(
-                        onClick = {
-                            scope.launch {
-                                repository.updateRecipe(
-                                    recipe.withSelectedTags(selectedTags).copy(
-                                        name = name.trim().ifBlank { "Untitled recipe" },
-                                        source = source.trim(),
-                                        reference = reference.trim(),
-                                        fullText = fullText
-                                    )
-                                )
-                                repository.ensureCommonTags(selectedTags)
-                                when {
-                                    clearFoodPic -> repository.clearFoodPic(recipe.id)
-                                    foodPicUri != null ->
-                                        repository.setFoodPic(recipe.id, foodPicUri!!)
-                                }
-                                foodPicUri = null
-                                clearFoodPic = false
-                                viewMode = RecipeViewMode.Details
-                            }
-                        },
+                        onClick = { saveEditChanges() },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Save changes")
                     }
 
                     OutlinedButton(
-                        onClick = { viewMode = RecipeViewMode.Details },
+                        onClick = {
+                            if (editDirty) {
+                                confirmSaveChanges = true
+                            } else {
+                                viewMode = RecipeViewMode.Details
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Cancel")
@@ -372,6 +431,35 @@ fun RecipeDetailScreen(
                 }
             }
         }
+    }
+
+    if (confirmSaveChanges) {
+        AlertDialog(
+            onDismissRequest = { confirmSaveChanges = false },
+            title = { Text("Save changes?") },
+            text = { Text("You have unsaved edits to this recipe.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmSaveChanges = false
+                        saveEditChanges()
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            confirmSaveChanges = false
+                            discardEditChanges()
+                        }
+                    ) { Text("Discard") }
+                    TextButton(onClick = { confirmSaveChanges = false }) {
+                        Text("Keep editing")
+                    }
+                }
+            }
+        )
     }
 
     if (confirmDelete) {

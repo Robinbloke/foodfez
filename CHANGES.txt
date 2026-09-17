@@ -4,4 +4,13 @@ Alpha Release
 
 0.86
 
-Change cooking time to a dropdown selection in 15 then 30 minute blocks (+ hours)
+Change cooking time to a dropdown selection and updated timing to more manageable blocks
+Add cooking method filter as a dropdown using an icon
+Added confirmation popup for menu item edit changes reached from text view
+Clicking on a source in the source menu makes that source the filter and returns back to the main list
+
+
+
+
+
+

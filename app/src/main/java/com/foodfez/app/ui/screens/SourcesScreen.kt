@@ -67,7 +67,8 @@ import java.io.File
 @Composable
 fun SourcesScreen(
     repository: RecipeRepository,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSelectSource: (String) -> Unit
 ) {
     val sources by repository.sources.collectAsState()
     val recipes by repository.recipes.collectAsState()
@@ -127,6 +128,7 @@ fun SourcesScreen(
                         imageFile = repository.sourceImageFile(source),
                         recipeCount = count,
                         titleStyle = titleStyle,
+                        onSelect = { onSelectSource(source.name) },
                         onEdit = { editing = source }
                     )
                 }
@@ -158,10 +160,12 @@ private fun SourceRow(
     imageFile: java.io.File?,
     recipeCount: Int,
     titleStyle: TitleDisplayStyle,
+    onSelect: () -> Unit,
     onEdit: () -> Unit
 ) {
     val displayName = TitleDisplay.format(source.name, titleStyle)
     Card(
+        onClick = onSelect,
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
