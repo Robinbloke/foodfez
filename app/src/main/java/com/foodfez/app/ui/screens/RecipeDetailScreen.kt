@@ -63,6 +63,7 @@ import com.foodfez.app.data.Recipe
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.TagUtils
 import com.foodfez.app.data.TitleDisplay
+import com.foodfez.app.ui.components.CookingTimeDropdown
 import kotlinx.coroutines.launch
 
 private enum class RecipeViewMode { Image, Details, Edit }
@@ -253,6 +254,12 @@ fun RecipeDetailScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
+                    CookingTimeDropdown(
+                        selectedMinutes = TagUtils.recipeMinutes(selectedTags),
+                        onSelected = { minutes ->
+                            selectedTags = TagUtils.withCookingTimeMinutes(selectedTags, minutes).toSet()
+                        }
+                    )
                     Text("Tags", style = MaterialTheme.typography.titleSmall)
                     Text(
                         "Edits are stored in custom tags so rescans keep them.",
@@ -260,7 +267,9 @@ fun RecipeDetailScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     val allTags = TagUtils.normalizeTags(
-                        commonTags + recipe.tags + recipe.customTags + selectedTags
+                        TagUtils.withoutTimeTags(
+                            commonTags + recipe.tags + recipe.customTags + selectedTags
+                        )
                     )
                     allTags.chunked(3).forEach { rowTags ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -292,7 +301,7 @@ fun RecipeDetailScreen(
                         TextButton(
                             onClick = {
                                 val value = TagUtils.normalizeTag(draftTag)
-                                if (value.isNotEmpty()) {
+                                if (value.isNotEmpty() && !TagUtils.isTimeTag(value)) {
                                     selectedTags = TagUtils.normalizeTags(selectedTags + value).toSet()
                                     draftTag = ""
                                 }

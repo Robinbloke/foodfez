@@ -1,0 +1,7 @@
+0.85
+
+Alpha Release
+
+0.86
+
+Change cooking time to a dropdown selection in 15 then 30 minute blocks (+ hours)

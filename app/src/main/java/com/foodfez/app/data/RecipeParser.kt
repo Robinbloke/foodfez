@@ -2,7 +2,6 @@ package com.foodfez.app.data
 
 import java.util.Locale
 import java.util.regex.Pattern
-import kotlin.math.ceil
 
 /**
  * Turns OCR text into recipe fields:
@@ -10,7 +9,7 @@ import kotlin.math.ceil
  * - trailing bare page number (or "| 109") -> reference (page number only)
  * - sourceHint -> source (book / blog / free text)
  * - ingredient tags from the common-tag list
- * - cook time rounded up to 30-minute blocks
+ * - cook time snapped to cooking-time buckets (15/30 min then hours)
  */
 object RecipeParser {
 
@@ -138,8 +137,7 @@ object RecipeParser {
         }
 
         if (minutes <= 0) return null
-        val block = (ceil(minutes / 30.0) * 30).toInt().coerceAtLeast(30)
-        return TagUtils.normalizeTag("$block mins")
+        return TagUtils.formatTimeTag(TagUtils.snapCookingMinutes(minutes))
     }
 
     private fun findIngredientTags(text: String, commonTags: List<String>): List<String> {

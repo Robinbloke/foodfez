@@ -33,7 +33,7 @@ class RecipeParserTest {
         assertEquals("Air Fryer Cookbook", parsed.source)
         assertEquals("109", parsed.reference)
         assertTrue(parsed.tags.contains("Rice"))
-        assertTrue(parsed.tags.contains("60 Mins"))
+        assertTrue(parsed.tags.contains("45 Mins"))
     }
 
     @Test

@@ -63,7 +63,9 @@ fun EditRecipeMetaDialog(
     var confirmDelete by remember { mutableStateOf(false) }
 
     val existingFoodPic = repository.foodPicFileFor(recipe)
-    val allTags = TagUtils.normalizeTags(commonTags + recipe.tags + recipe.customTags + selectedTags)
+    val allTags = TagUtils.normalizeTags(
+        TagUtils.withoutTimeTags(commonTags + recipe.tags + recipe.customTags + selectedTags)
+    )
 
     val foodPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -124,6 +126,13 @@ fun EditRecipeMetaDialog(
                     label = { Text("Page number") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
+                )
+
+                CookingTimeDropdown(
+                    selectedMinutes = TagUtils.recipeMinutes(selectedTags),
+                    onSelected = { minutes ->
+                        selectedTags = TagUtils.withCookingTimeMinutes(selectedTags, minutes).toSet()
+                    }
                 )
 
                 Text("Food picture (list thumbnail)", style = MaterialTheme.typography.titleSmall)
@@ -196,7 +205,7 @@ fun EditRecipeMetaDialog(
                     TextButton(
                         onClick = {
                             val value = TagUtils.normalizeTag(draftTag)
-                            if (value.isNotEmpty()) {
+                            if (value.isNotEmpty() && !TagUtils.isTimeTag(value)) {
                                 selectedTags = TagUtils.normalizeTags(selectedTags + value).toSet()
                                 draftTag = ""
                             }

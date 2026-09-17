@@ -53,6 +53,7 @@ import com.foodfez.app.data.ParsedRecipe
 import com.foodfez.app.data.RecipeParser
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.TagUtils
+import com.foodfez.app.ui.components.CookingTimeDropdown
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -280,6 +281,13 @@ fun AddRecipeScreen(
                     singleLine = true
                 )
 
+                CookingTimeDropdown(
+                    selectedMinutes = TagUtils.recipeMinutes(selectedTags),
+                    onSelected = { minutes ->
+                        selectedTags = TagUtils.withCookingTimeMinutes(selectedTags, minutes).toSet()
+                    }
+                )
+
                 Text("Food picture (list thumbnail)", style = MaterialTheme.typography.titleSmall)
                 Text(
                     "Optional photo of the dish — stored in food-pic and shown in the list.",
@@ -316,10 +324,13 @@ fun AddRecipeScreen(
 
                 Text("Tags", style = MaterialTheme.typography.titleSmall)
                 FlowTagPicker(
-                    allTags = TagUtils.normalizeTags(commonTags + selectedTags),
+                    allTags = TagUtils.normalizeTags(
+                        TagUtils.withoutTimeTags(commonTags + selectedTags)
+                    ),
                     selected = selectedTags,
                     onToggle = { tag ->
                         val normalized = TagUtils.normalizeTag(tag)
+                        if (TagUtils.isTimeTag(normalized)) return@FlowTagPicker
                         selectedTags = if (TagUtils.containsTag(selectedTags, normalized)) {
                             selectedTags.filterNot { it.equals(normalized, ignoreCase = true) }.toSet()
                         } else {

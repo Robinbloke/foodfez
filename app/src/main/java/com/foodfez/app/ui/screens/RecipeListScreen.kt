@@ -486,7 +486,8 @@ fun RecipeListScreen(
                         .weight(1f)
                         .width(0.dp)
                 ) {
-                    val timeDisplay = maxMinutes?.let { "$it Mins" } ?: "Any time"
+                    val timeDisplay = maxMinutes?.let { TagUtils.formatCookingTimeLabel(it) }
+                        ?: "Any time"
                     val timeInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
@@ -538,7 +539,7 @@ fun RecipeListScreen(
                         )
                         TagUtils.TIME_FILTER_OPTIONS.forEach { minutes ->
                             DropdownMenuItem(
-                                text = { Text("$minutes Mins") },
+                                text = { Text(TagUtils.formatCookingTimeLabel(minutes)) },
                                 onClick = {
                                     maxMinutes = minutes
                                     timeMenuOpen = false
