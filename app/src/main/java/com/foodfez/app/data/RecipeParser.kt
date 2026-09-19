@@ -147,14 +147,11 @@ object RecipeParser {
 
     /** Best-effort source name from a cover / title-page photo. */
     fun parseSourceName(ocrText: String): String {
-        val lines = ocrText.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        if (lines.isEmpty()) return ""
-        val scored = lines.mapNotNull { line ->
-            val score = titleScore(line) ?: return@mapNotNull null
-            line to score
-        }
-        return scored.maxByOrNull { it.second }?.first
-            ?: lines.first().take(80)
+        return SourceTitleParser.parsePlainText(ocrText)
+    }
+
+    fun parseSourceName(lines: List<OcrLine>): String {
+        return SourceTitleParser.parse(lines)
     }
 }
 

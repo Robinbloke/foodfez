@@ -36,3 +36,5 @@ local.properties
 
 # Sample / non-source media (keep app resources)
 /foods/
+/books/
+.venv-ocr/

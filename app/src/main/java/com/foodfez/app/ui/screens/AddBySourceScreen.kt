@@ -135,9 +135,9 @@ fun AddBySourceScreen(
             busy = true
             status = "Reading source…"
             runCatching {
-                val text = ocrService.extractText(uri)
+                val lines = ocrService.extractLines(uri)
                 // Persist cover immediately so backup always has the file.
-                val guessed = RecipeParser.parseSourceName(text).ifBlank { "Source" }
+                val guessed = RecipeParser.parseSourceName(lines).ifBlank { "Source" }
                 val entry = repository.ensureSource(guessed, uri)
                 sourceId = entry.id
                 sourceName = entry.name
@@ -155,7 +155,7 @@ fun AddBySourceScreen(
             busy = true
             status = "Reading source…"
             runCatching {
-                val text = ocrService.extractText(bitmap)
+                val lines = ocrService.extractLines(bitmap)
                 val dir = File(context.cacheDir, "camera").also { it.mkdirs() }
                 val file = File(dir, "source_${System.currentTimeMillis()}.jpg")
                 file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
@@ -164,7 +164,7 @@ fun AddBySourceScreen(
                     "${context.packageName}.fileprovider",
                     file
                 )
-                val guessed = RecipeParser.parseSourceName(text).ifBlank { "Source" }
+                val guessed = RecipeParser.parseSourceName(lines).ifBlank { "Source" }
                 val entry = repository.ensureSource(guessed, uri)
                 sourceId = entry.id
                 sourceName = entry.name
