@@ -11,6 +11,10 @@ Clicking on a source in the source menu makes that source the filter and returns
 Added option to Filter favourites to top, for automatic list updates when heart is clicked
 Updated icon to have a white background
 
+0.87
+
+Improve source title detection from book cover OCR using text size and position
+
 
 
 
