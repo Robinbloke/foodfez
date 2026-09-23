@@ -187,11 +187,12 @@ fun AddBySourceScreen(
             status = "Reading recipe page…"
             runCatching {
                 val text = ocrService.extractText(uri)
+                val page = ocrService.detectPageNumber(uri)
                 val parsed = RecipeParser.parse(text, commonTags, sourceName)
                 recipeUri = uri
                 recipeText = text
                 recipeName = parsed.name
-                recipePage = parsed.reference
+                recipePage = page.ifBlank { parsed.reference }
                 recipeTags = TagUtils.normalizeTags(parsed.tags)
                 foodPicUri = null
                 step = SourceAddStep.FoodPic

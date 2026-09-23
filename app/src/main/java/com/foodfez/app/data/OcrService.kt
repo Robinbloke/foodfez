@@ -3,6 +3,7 @@ package com.foodfez.app.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -24,18 +25,72 @@ class OcrService(private val context: Context) {
     }
 
     suspend fun extractText(bitmap: Bitmap): String = withContext(Dispatchers.IO) {
-        val image = InputImage.fromBitmap(bitmap, 0)
-        recognizer.process(image).await().text.orEmpty()
+        recognizeText(bitmap)
     }
 
     suspend fun extractLines(uri: Uri): List<OcrLine> = withContext(Dispatchers.IO) {
         // Load via bitmap so height/width are always known (needed for title scoring).
-        extractLines(loadBitmap(uri))
+        recognizeLines(loadBitmap(uri))
     }
 
     suspend fun extractLines(bitmap: Bitmap): List<OcrLine> = withContext(Dispatchers.IO) {
+        recognizeLines(bitmap)
+    }
+
+    /**
+     * Page number from margin bands. Upright full-page OCR plus left/right
+     * 20% side bands re-OCR'd at -90° and 270° for sideways spine text.
+     */
+    suspend fun detectPageNumber(uri: Uri): String = detectPageNumber(loadBitmap(uri))
+
+    suspend fun detectPageNumber(bitmap: Bitmap): String = withContext(Dispatchers.IO) {
+        val upright = recognizeLines(bitmap)
+        val sidePass = mutableListOf<OcrLine>()
+        val marginPx = (bitmap.width * PageNumberParser.MARGIN)
+            .toInt()
+            .coerceIn(1, bitmap.width / 2)
+        val bands = listOf(
+            PageNumberParser.Side.LEFT to cropBand(bitmap, 0, marginPx),
+            PageNumberParser.Side.RIGHT to cropBand(
+                bitmap,
+                (bitmap.width - marginPx).coerceAtLeast(0),
+                bitmap.width
+            )
+        )
+        // -90 and 270 are equivalent clockwise; also try 90 for the opposite spine.
+        val rotations = floatArrayOf(-90f, 270f, 90f)
+        for ((side, band) in bands) {
+            val seen = HashSet<Int>()
+            for (degrees in rotations) {
+                val key = ((degrees % 360f) + 360f).toInt() % 360
+                if (!seen.add(key)) continue
+                val rotated = rotateBitmap(band, degrees)
+                val lines = recognizeLines(rotated)
+                sidePass += PageNumberParser.asSidePassLines(lines, side)
+            }
+        }
+        PageNumberParser.parseWithSidePasses(upright, sidePass)
+    }
+
+    private suspend fun recognizeText(bitmap: Bitmap): String {
         val image = InputImage.fromBitmap(bitmap, 0)
-        toOcrLines(recognizer.process(image).await(), image.height, image.width)
+        return recognizer.process(image).await().text.orEmpty()
+    }
+
+    private suspend fun recognizeLines(bitmap: Bitmap): List<OcrLine> {
+        val image = InputImage.fromBitmap(bitmap, 0)
+        return toOcrLines(recognizer.process(image).await(), image.height, image.width)
+    }
+
+    private fun cropBand(bitmap: Bitmap, left: Int, right: Int): Bitmap {
+        val l = left.coerceIn(0, bitmap.width - 1)
+        val r = right.coerceIn(l + 1, bitmap.width)
+        return Bitmap.createBitmap(bitmap, l, 0, r - l, bitmap.height)
+    }
+
+    private fun rotateBitmap(src: Bitmap, degrees: Float): Bitmap {
+        val matrix = Matrix().apply { postRotate(degrees) }
+        return Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
     }
 
     private fun toOcrLines(result: Text, imageHeight: Int, imageWidth: Int = 0): List<OcrLine> {
@@ -52,7 +107,7 @@ class OcrService(private val context: Context) {
         return result.textBlocks.flatMap { block ->
             block.lines.mapNotNull { line ->
                 val box = line.boundingBox ?: return@mapNotNull null
-                val text = line.text?.trim().orEmpty()
+                val text = line.text.trim()
                 if (text.isEmpty()) return@mapNotNull null
                 val height = (box.bottom - box.top).coerceAtLeast(1)
                 val width = (box.right - box.left).coerceAtLeast(1)

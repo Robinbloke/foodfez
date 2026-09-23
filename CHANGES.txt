@@ -22,12 +22,11 @@ Page number fields use a numeric keypad and only accepts digits
 Add source guesses the name from the cover picture using the title finder
 List view shows a method icon before cooking time
 Add-by-source includes a cooking method dropdown when saving each recipe
+Page number detection uses header/footer/side margins with side-band rotation OCR
 
 
 
 TODO
-
-Better page number scan
 
 Better menu item name scanning
 

@@ -57,6 +57,23 @@ object RecipeParser {
         )
     }
 
+    /**
+     * Prefer layout-aware [PageNumberParser] when OCR boxes are available;
+     * fall back to the plain-text footer heuristics.
+     */
+    fun parse(
+        ocrText: String,
+        lines: List<OcrLine>,
+        commonTags: List<String>,
+        sourceHint: String = "",
+        pageNumberOverride: String? = null
+    ): ParsedRecipe {
+        val base = parse(ocrText, commonTags, sourceHint)
+        val page = pageNumberOverride?.takeIf { it.isNotBlank() }
+            ?: PageNumberParser.parse(lines).ifBlank { base.reference }
+        return base.copy(reference = page)
+    }
+
     private fun findName(lines: List<String>): String {
         if (lines.isEmpty()) return "Untitled recipe"
 

@@ -107,10 +107,14 @@ fun AddRecipeScreen(
             status = "Reading text from picture…"
             runCatching {
                 val text = ocrService.extractText(uri)
+                val page = ocrService.detectPageNumber(uri)
                 val parsed = RecipeParser.parse(text, commonTags, source)
                 previewUri = uri
                 previewBitmap = null
-                applyParsed(parsed, text)
+                applyParsed(
+                    parsed.copy(reference = page.ifBlank { parsed.reference }),
+                    text
+                )
             }.onFailure {
                 status = "Could not read that image: ${it.message}"
             }
@@ -124,10 +128,14 @@ fun AddRecipeScreen(
             status = "Reading text from picture…"
             runCatching {
                 val text = ocrService.extractText(bitmap)
+                val page = ocrService.detectPageNumber(bitmap)
                 val parsed = RecipeParser.parse(text, commonTags, source)
                 previewBitmap = bitmap
                 previewUri = null
-                applyParsed(parsed, text)
+                applyParsed(
+                    parsed.copy(reference = page.ifBlank { parsed.reference }),
+                    text
+                )
             }.onFailure {
                 status = "Could not read image: ${it.message}"
             }
