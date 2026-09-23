@@ -14,6 +14,7 @@ object CookingMethods {
     /** Methods shown in the list filter menu (order as displayed). */
     val FILTER_MENU_OPTIONS = listOf(
         "Air Fryer",
+        "Frying Pan",
         "Grill",
         "Microwave",
         "Oven",
@@ -22,7 +23,7 @@ object CookingMethods {
         "Other"
     )
 
-    /** All methods that can be saved on a recipe (includes Frying Pan for edit). */
+    /** All methods that can be saved on a recipe. */
     val EDIT_OPTIONS = listOf(
         "Air Fryer",
         "Frying Pan",
