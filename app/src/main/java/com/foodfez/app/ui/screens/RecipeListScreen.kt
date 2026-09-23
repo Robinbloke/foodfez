@@ -992,6 +992,7 @@ private fun RecipeCard(
 private fun methodFilterIconRes(method: String): Int {
     return when (CookingMethods.compact(method)) {
         "airfryer" -> R.drawable.method_air_fryer
+        "fryingpan", "frypan" -> R.drawable.method_frying_pan
         "grill", "grilling" -> R.drawable.method_grill
         "microwave" -> R.drawable.method_microwave
         "oven" -> R.drawable.method_oven
