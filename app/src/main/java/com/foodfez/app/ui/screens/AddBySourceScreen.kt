@@ -49,11 +49,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
+import com.foodfez.app.data.CookingMethods
 import com.foodfez.app.data.OcrService
 import com.foodfez.app.data.RecipeParser
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.TagUtils
 import com.foodfez.app.data.TitleDisplay
+import com.foodfez.app.ui.components.CookingMethodDropdown
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -444,6 +446,12 @@ fun AddBySourceScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                    CookingMethodDropdown(
+                        selectedMethod = CookingMethods.methodFromTags(recipeTags),
+                        onSelected = { method ->
+                            recipeTags = CookingMethods.withCookingMethod(recipeTags, method)
+                        }
                     )
                     Text("Food picture", style = MaterialTheme.typography.titleSmall)
                     if (foodPicUri != null) {

@@ -18,15 +18,14 @@ Improve source title detection from book cover OCR using text size and position
 0.88
 
 Add an option to delete empty sources
-Page number fields use a numeric keypad and accept digits only
+Page number fields use a numeric keypad and only accepts digits
 Add source guesses the name from the cover picture using the title finder
-List view shows a method icon before cooking time instead of the method name
+List view shows a method icon before cooking time
+Add-by-source includes a cooking method dropdown when saving each recipe
 
 
 
 TODO
-
-more edit options when adding a new menu item -> Method
 
 Better page number scan
 
