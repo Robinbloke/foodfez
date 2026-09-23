@@ -29,8 +29,8 @@ class OcrService(private val context: Context) {
     }
 
     suspend fun extractLines(uri: Uri): List<OcrLine> = withContext(Dispatchers.IO) {
-        val image = InputImage.fromFilePath(context, uri)
-        toOcrLines(recognizer.process(image).await(), image.height, image.width)
+        // Load via bitmap so height/width are always known (needed for title scoring).
+        extractLines(loadBitmap(uri))
     }
 
     suspend fun extractLines(bitmap: Bitmap): List<OcrLine> = withContext(Dispatchers.IO) {

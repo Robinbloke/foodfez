@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -47,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,16 +59,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
+import com.foodfez.app.data.OcrService
+import com.foodfez.app.data.RecipeParser
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.SourceEntry
 import com.foodfez.app.data.TitleDisplay
 import com.foodfez.app.data.TitleDisplayStyle
 import java.io.File
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SourcesScreen(
     repository: RecipeRepository,
+    ocrService: OcrService,
     onBack: () -> Unit,
     onSelectSource: (String) -> Unit
 ) {
@@ -139,6 +145,7 @@ fun SourcesScreen(
     if (adding) {
         AddSourceDialog(
             repository = repository,
+            ocrService = ocrService,
             onDismiss = { adding = false },
             onSaved = { adding = false }
         )
@@ -223,25 +230,53 @@ private fun SourceRow(
 @Composable
 private fun AddSourceDialog(
     repository: RecipeRepository,
+    ocrService: OcrService,
     onDismiss: () -> Unit,
     onSaved: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var readingTitle by remember { mutableStateOf(false) }
+
+    fun guessNameFromPicture(uri: Uri) {
+        scope.launch {
+            readingTitle = true
+            runCatching {
+                val lines = ocrService.extractLines(uri)
+                RecipeParser.parseSourceName(lines)
+            }.onSuccess { guessed ->
+                if (guessed.isNotBlank()) name = guessed
+            }.onFailure {
+                Toast.makeText(
+                    context,
+                    "Could not read title: ${it.message}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            readingTitle = false
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) imageUri = uri
+        if (uri != null) {
+            imageUri = uri
+            guessNameFromPicture(uri)
+        }
     }
 
     val takePicture = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { success ->
         val uri = cameraUri
-        if (success && uri != null) imageUri = uri
+        if (success && uri != null) {
+            imageUri = uri
+            guessNameFromPicture(uri)
+        }
     }
 
     fun launchCamera() {
@@ -267,31 +302,52 @@ private fun AddSourceDialog(
                     onValueChange = { name = it },
                     label = { Text("Name") },
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    singleLine = true,
+                    supportingText = {
+                        if (readingTitle) {
+                            Text("Reading title from picture…")
+                        } else {
+                            Text("Add a picture to guess the name from the cover.")
+                        }
+                    }
                 )
                 Text("Picture", style = MaterialTheme.typography.titleSmall)
                 SourcePicturePreview(preview = imageUri)
+                if (readingTitle) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text("Reading title…", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
                             picker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
-                        }
+                        },
+                        enabled = !readingTitle
                     ) {
                         Text(if (imageUri == null) "Add picture" else "Change")
                     }
-                    OutlinedButton(onClick = { launchCamera() }) {
+                    OutlinedButton(onClick = { launchCamera() }, enabled = !readingTitle) {
                         Text("Camera")
                     }
                     if (imageUri != null) {
-                        TextButton(onClick = { imageUri = null }) { Text("Remove") }
+                        TextButton(
+                            onClick = { imageUri = null },
+                            enabled = !readingTitle
+                        ) { Text("Remove") }
                     }
                 }
             }
         },
         confirmButton = {
             TextButton(
+                enabled = !readingTitle,
                 onClick = {
                     val trimmed = name.trim()
                     val uri = imageUri

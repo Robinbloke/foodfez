@@ -127,6 +127,7 @@ fun FoodFezNavHost(
         composable(Routes.SOURCES) {
             SourcesScreen(
                 repository = repository,
+                ocrService = ocrService,
                 onBack = { navController.popBackStack() },
                 onSelectSource = { sourceName ->
                     navController.getBackStackEntry(Routes.LIST)
