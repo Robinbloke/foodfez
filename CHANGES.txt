@@ -20,12 +20,11 @@ Improve source title detection from book cover OCR using text size and position
 Add an option to delete empty sources
 Page number fields use a numeric keypad and accept digits only
 Add source guesses the name from the cover picture using the title finder
+List view shows a method icon before cooking time instead of the method name
 
 
 
 TODO
-
-Add method icon to list view, don't list method in list view
 
 more edit options when adding a new menu item -> Method
 

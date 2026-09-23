@@ -923,15 +923,42 @@ private fun RecipeCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (tags.isNotEmpty()) {
+                val method = CookingMethods.methodFromTags(tags)
+                val minutes = TagUtils.recipeMinutes(tags)
+                val timeLabel = minutes?.let { TagUtils.formatCookingTimeLabel(it) }
+                val otherTags = CookingMethods.withoutMethodTags(TagUtils.withoutTimeTags(tags))
+                val hasMeta = method != null || timeLabel != null || otherTags.isNotEmpty()
+                if (hasMeta) {
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = tags.joinToString(" · "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (method != null) {
+                            Image(
+                                painter = painterResource(methodFilterIconRes(method)),
+                                contentDescription = CookingMethods.displayLabel(method),
+                                modifier = Modifier.size(24.dp),
+                                colorFilter = ColorFilter.tint(
+                                    MaterialTheme.colorScheme.secondary,
+                                    blendMode = BlendMode.SrcIn
+                                )
+                            )
+                        }
+                        val textParts = buildList {
+                            if (timeLabel != null) add(timeLabel)
+                            addAll(otherTags)
+                        }
+                        if (textParts.isNotEmpty()) {
+                            Text(
+                                text = textParts.joinToString(" · "),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
