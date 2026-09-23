@@ -340,10 +340,16 @@ private fun EditSourceDialog(
     onSaved: () -> Unit
 ) {
     val context = LocalContext.current
+    val recipes by repository.recipes.collectAsState()
     var name by remember(source.id) { mutableStateOf(source.name) }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var clearImage by remember { mutableStateOf(false) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    val isEmpty = remember(source.name, recipes) {
+        recipes.none { it.source.equals(source.name, ignoreCase = true) }
+    }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -378,6 +384,39 @@ private fun EditSourceDialog(
         imageUri != null -> imageUri
         !clearImage -> repository.sourceImageFile(source)
         else -> null
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete source?") },
+            text = {
+                Text("This deletes the source and its picture from the catalog.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            repository.deleteSource(source.id)
+                        }.onSuccess {
+                            confirmDelete = false
+                            onSaved()
+                        }.onFailure {
+                            confirmDelete = false
+                            Toast.makeText(
+                                context,
+                                it.message ?: "Delete failed",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                ) { Text("Delete source") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+            }
+        )
+        return
     }
 
     AlertDialog(
@@ -417,6 +456,11 @@ private fun EditSourceDialog(
                                 clearImage = true
                             }
                         ) { Text("Remove") }
+                    }
+                }
+                if (isEmpty) {
+                    TextButton(onClick = { confirmDelete = true }) {
+                        Text("Delete source", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }

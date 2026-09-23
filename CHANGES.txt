@@ -15,8 +15,24 @@ Updated icon to have a white background
 
 Improve source title detection from book cover OCR using text size and position
 
+0.88
+
+Add an option to delete empty sources
+Page number fields use a numeric keypad and accept digits only
 
 
+
+TODO
+
+Add source doesn't use new name finder
+
+Add method icon to list view, don't list method in list view
+
+more edit options when adding a new menu item -> Method
+
+Better page number scan
+
+Better menu item name scanning
 
 
 

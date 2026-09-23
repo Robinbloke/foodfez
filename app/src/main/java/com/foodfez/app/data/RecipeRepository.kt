@@ -287,6 +287,23 @@ class RecipeRepository(private val context: Context) {
         return updated
     }
 
+    /**
+     * Removes a source from the catalog and deletes its picture.
+     * Only allowed when no recipes reference the source name.
+     */
+    fun deleteSource(sourceId: String) {
+        val current = _sources.value.find { it.id == sourceId }
+            ?: error("Source not found")
+        val inUse = _recipes.value.any {
+            it.source.equals(current.name, ignoreCase = true)
+        }
+        if (inUse) {
+            error("Source still has recipes; remove or reassign them first")
+        }
+        current.imageFileName?.let { File(sourcePicDir(), it).delete() }
+        persistSources(_sources.value.filter { it.id != sourceId })
+    }
+
     fun setSourceImage(sourceId: String, uri: Uri): SourceEntry? {
         val current = _sources.value.find { it.id == sourceId } ?: return null
         current.imageFileName?.let { File(sourcePicDir(), it).delete() }
