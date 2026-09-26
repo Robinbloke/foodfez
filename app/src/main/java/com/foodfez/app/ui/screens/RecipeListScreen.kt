@@ -71,6 +71,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -127,13 +129,19 @@ fun RecipeListScreen(
     val titleStyle by repository.titleDisplayStyle.collectAsState()
     val favouritesToTop by repository.favouritesToTop.collectAsState()
     val sources by repository.sources.collectAsState()
-    var selectedTags by remember { mutableStateOf(setOf<String>()) }
-    var selectedGroupIds by remember { mutableStateOf(setOf<String>()) }
-    var focusedGroupId by remember { mutableStateOf<String?>(null) }
-    var favouritesOnly by remember { mutableStateOf(false) }
-    var selectedSource by remember { mutableStateOf<String?>(null) }
-    var maxMinutes by remember { mutableStateOf<Int?>(null) }
-    var selectedMethods by remember { mutableStateOf(setOf<String>()) }
+    var selectedTags by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf(emptySet())
+    }
+    var selectedGroupIds by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf(emptySet())
+    }
+    var focusedGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var favouritesOnly by rememberSaveable { mutableStateOf(false) }
+    var selectedSource by rememberSaveable { mutableStateOf<String?>(null) }
+    var maxMinutes by rememberSaveable { mutableStateOf<Int?>(null) }
+    var selectedMethods by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf(emptySet())
+    }
     var sourceMenuOpen by remember { mutableStateOf(false) }
     var timeMenuOpen by remember { mutableStateOf(false) }
     var methodMenuOpen by remember { mutableStateOf(false) }
@@ -924,40 +932,36 @@ private fun RecipeCard(
                     )
                 }
                 val method = CookingMethods.methodFromTags(tags)
+                val methodForIcon = method ?: CookingMethods.NONE
                 val minutes = TagUtils.recipeMinutes(tags)
                 val timeLabel = minutes?.let { TagUtils.formatCookingTimeLabel(it) }
                 val otherTags = CookingMethods.withoutMethodTags(TagUtils.withoutTimeTags(tags))
-                val hasMeta = method != null || timeLabel != null || otherTags.isNotEmpty()
-                if (hasMeta) {
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (method != null) {
-                            Image(
-                                painter = painterResource(methodFilterIconRes(method)),
-                                contentDescription = CookingMethods.displayLabel(method),
-                                modifier = Modifier.size(24.dp),
-                                colorFilter = ColorFilter.tint(
-                                    MaterialTheme.colorScheme.secondary,
-                                    blendMode = BlendMode.SrcIn
-                                )
-                            )
-                        }
-                        val textParts = buildList {
-                            if (timeLabel != null) add(timeLabel)
-                            addAll(otherTags)
-                        }
-                        if (textParts.isNotEmpty()) {
-                            Text(
-                                text = textParts.joinToString(" · "),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.secondary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Image(
+                        painter = painterResource(methodFilterIconRes(methodForIcon)),
+                        contentDescription = CookingMethods.displayLabel(methodForIcon),
+                        modifier = Modifier.size(24.dp),
+                        colorFilter = ColorFilter.tint(
+                            MaterialTheme.colorScheme.secondary,
+                            blendMode = BlendMode.SrcIn
+                        )
+                    )
+                    val textParts = buildList {
+                        if (timeLabel != null) add(timeLabel)
+                        addAll(otherTags)
+                    }
+                    if (textParts.isNotEmpty()) {
+                        Text(
+                            text = textParts.joinToString(" · "),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -989,6 +993,11 @@ private fun RecipeCard(
     }
 }
 
+private val StringSetSaver = Saver<Set<String>, ArrayList<String>>(
+    save = { ArrayList(it) },
+    restore = { it.toSet() }
+)
+
 private fun methodFilterIconRes(method: String): Int {
     return when (CookingMethods.compact(method)) {
         "airfryer" -> R.drawable.method_air_fryer
@@ -997,8 +1006,9 @@ private fun methodFilterIconRes(method: String): Int {
         "microwave" -> R.drawable.method_microwave
         "oven" -> R.drawable.method_oven
         "saucepan" -> R.drawable.method_saucepan
+        "slowcooker", "crockpot" -> R.drawable.method_slow_cooker
         "steaming", "steam", "steamed" -> R.drawable.method_steaming
-        "other" -> R.drawable.method_other
+        "none", "other" -> R.drawable.method_none
         else -> R.drawable.method_any
     }
 }

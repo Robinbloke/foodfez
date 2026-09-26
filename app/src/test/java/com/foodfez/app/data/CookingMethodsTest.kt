@@ -49,18 +49,32 @@ class CookingMethodsTest {
     }
 
     @Test
-    fun otherMeansNoMethodTag() {
+    fun matchesSlowCookerVariants() {
+        assertTrue(CookingMethods.textMentionsMethod("Cook in a slow cooker for 6 hours", "Slow Cooker"))
+        assertTrue(CookingMethods.textMentionsMethod("Use a slow-cooker liner", "Slow Cooker"))
+        assertTrue(CookingMethods.textMentionsMethod("Crock pot on low", "Slow Cooker"))
+        assertTrue(CookingMethods.isMethodTag("Slow Cooker"))
+        assertTrue(CookingMethods.FILTER_MENU_OPTIONS.contains("Slow Cooker"))
+        assertTrue(CookingMethods.EDIT_OPTIONS.contains("Slow Cooker"))
+        assertEquals("Slow Cooker", CookingMethods.canonicalMethod("crockpot"))
+    }
+
+    @Test
+    fun noneMeansNoMethodTag() {
         val recipe = Recipe(
             id = "1",
             name = "Salad",
             fullText = "Toss leaves with dressing and serve cold.",
             imageFileName = "1.jpg"
         )
+        assertTrue(CookingMethods.recipeMatchesFilter(recipe, "None"))
         assertTrue(CookingMethods.recipeMatchesFilter(recipe, "Other"))
         assertFalse(CookingMethods.recipeMatchesFilter(recipe, "Oven"))
+        assertTrue(CookingMethods.FILTER_MENU_OPTIONS.contains("None"))
+        assertFalse(CookingMethods.FILTER_MENU_OPTIONS.contains("Other"))
 
         val ovenTagged = recipe.copy(customTags = listOf("Oven"))
-        assertFalse(CookingMethods.recipeMatchesFilter(ovenTagged, "Other"))
+        assertFalse(CookingMethods.recipeMatchesFilter(ovenTagged, "None"))
         assertTrue(CookingMethods.recipeMatchesFilter(ovenTagged, "Oven"))
     }
 
@@ -91,8 +105,8 @@ class CookingMethodsTest {
             imageFileName = "1.jpg"
         )
         assertFalse(CookingMethods.recipeMatchesFilter(recipe, "Microwave"))
-        assertTrue(CookingMethods.recipeMatchesFilter(recipe, "Other"))
-        assertTrue(CookingMethods.recipeMatchesFilter(recipe, setOf("Microwave", "Other")))
+        assertTrue(CookingMethods.recipeMatchesFilter(recipe, "None"))
+        assertTrue(CookingMethods.recipeMatchesFilter(recipe, setOf("Microwave", "None")))
     }
 
     @Test
@@ -106,6 +120,6 @@ class CookingMethodsTest {
         )
         assertTrue(CookingMethods.recipeMatchesFilter(recipe, "Oven"))
         assertFalse(CookingMethods.recipeMatchesFilter(recipe, "Microwave"))
-        assertFalse(CookingMethods.recipeMatchesFilter(recipe, "Other"))
+        assertFalse(CookingMethods.recipeMatchesFilter(recipe, "None"))
     }
 }

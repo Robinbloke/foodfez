@@ -9,6 +9,10 @@ import java.util.Locale
  */
 object CookingMethods {
 
+    /** Filter value: recipes with no Method tag. */
+    const val NONE = "None"
+
+    /** Legacy filter alias for [NONE]. */
     const val OTHER = "Other"
 
     /** Methods shown in the list filter menu (order as displayed). */
@@ -19,8 +23,9 @@ object CookingMethods {
         "Microwave",
         "Oven",
         "Sauce pan",
+        "Slow Cooker",
         "Steaming",
-        "Other"
+        NONE
     )
 
     /** All methods that can be saved on a recipe. */
@@ -31,6 +36,7 @@ object CookingMethods {
         "Microwave",
         "Oven",
         "Sauce pan",
+        "Slow Cooker",
         "Steaming"
     )
 
@@ -47,6 +53,9 @@ object CookingMethods {
         "Microwave" to listOf("microwave", "microwaved", "microwaving"),
         "Oven" to listOf("oven", "ovens"),
         "Sauce pan" to listOf("sauce pan", "sauce-pan", "saucepan"),
+        "Slow Cooker" to listOf(
+            "slow cooker", "slow-cooker", "slowcooker", "crock pot", "crock-pot", "crockpot"
+        ),
         "Steaming" to listOf("steaming", "steamed", "steam")
     )
 
@@ -60,12 +69,23 @@ object CookingMethods {
         return if (method.equals("Sauce pan", ignoreCase = true)) "Saucepan" else method
     }
 
+    fun isNoMethodFilter(method: String): Boolean {
+        return method.equals(NONE, ignoreCase = true) ||
+            method.equals(OTHER, ignoreCase = true)
+    }
+
     fun canonicalMethod(raw: String): String? {
         val key = compact(raw)
-        return EDIT_OPTIONS.find { compact(it) == key }
-            ?: FILTER_MENU_OPTIONS.find {
-                !it.equals(OTHER, ignoreCase = true) && compact(it) == key
-            }
+        if (key.isEmpty()) return null
+        if (isNoMethodFilter(raw)) return null
+        EDIT_OPTIONS.find { compact(it) == key }?.let { return it }
+        FILTER_MENU_OPTIONS.find {
+            !isNoMethodFilter(it) && compact(it) == key
+        }?.let { return it }
+        for ((canonical, needles) in aliases) {
+            if (needles.any { compact(it) == key }) return canonical
+        }
+        return null
     }
 
     fun isMethodTag(tag: String): Boolean = canonicalMethod(tag) != null
@@ -79,19 +99,18 @@ object CookingMethods {
         return tags.firstNotNullOfOrNull { canonicalMethod(it) }
     }
 
-    /** Replace any method tag with [method], or drop method tags when null. */
+    /** Replace any method tag with [method], or drop method tags when null / None. */
     fun withCookingMethod(tags: Iterable<String>, method: String?): List<String> {
         val rest = withoutMethodTags(tags)
-        val canonical = method?.let { canonicalMethod(it) }
-        return if (canonical == null) {
-            TagUtils.normalizeTags(rest)
-        } else {
-            TagUtils.normalizeTags(listOf(canonical) + rest)
+        if (method == null || isNoMethodFilter(method)) {
+            return TagUtils.normalizeTags(rest)
         }
+        val canonical = canonicalMethod(method) ?: return TagUtils.normalizeTags(rest)
+        return TagUtils.normalizeTags(listOf(canonical) + rest)
     }
 
     fun textMentionsMethod(text: String, method: String): Boolean {
-        if (method.equals(OTHER, ignoreCase = true)) return false
+        if (isNoMethodFilter(method)) return false
         val haystack = compact(text)
         if (haystack.isEmpty()) return false
         val needles = aliases[method] ?: listOf(method)
@@ -103,12 +122,12 @@ object CookingMethods {
 
     /**
      * List filter: only the Method tag counts.
-     * "Other" means no Method tag is set. Body/OCR text is ignored.
+     * [NONE] / [OTHER] means no Method tag is set. Body/OCR text is ignored.
      */
     fun recipeMatchesFilter(recipe: Recipe, selectedMethod: String?): Boolean {
         if (selectedMethod.isNullOrBlank()) return true
         val stored = methodFromTags(recipe.effectiveTags())
-        if (selectedMethod.equals(OTHER, ignoreCase = true)) {
+        if (isNoMethodFilter(selectedMethod)) {
             return stored == null
         }
         return stored != null && stored.equals(selectedMethod, ignoreCase = true)

@@ -24,6 +24,12 @@ List view shows a method icon before cooking time
 Add-by-source includes a cooking method dropdown when saving each recipe
 Page number detection uses header/footer/side margins with side-band rotation OCR
 
+0.89
+
+Add Slow Cooker as a cooking method with its own icon
+Replace method filter Other with None (shopping-bag icon); list shows it when no method is set
+Remember list filters when opening a recipe and returning
+
 
 
 TODO
