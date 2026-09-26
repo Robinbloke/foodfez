@@ -171,10 +171,42 @@ class RecipeTitleParserTest {
     }
 
     @Test
-    fun stripsProseGluedOntoAllCapsTitle() {
+    fun bostinBurrito_ignoresLongHeadnote() {
+        // recipes/names/Bostin' burrito.jpg
+        val lines = listOf(
+            line("SERVES: 4", 0.06f, 0.12f, 18),
+            line("PREP: 10 MINS", 0.09f, 0.12f, 18),
+            line("COOK: 20 MINS", 0.12f, 0.12f, 18),
+            line("CALORIES: 495", 0.15f, 0.12f, 18),
+            line("BOSTIN' BURRITO", 0.08f, 0.55f, 52),
+            line(
+                "Paul reliably informs me that 'bostin' means excellent in a Brummie dialect " +
+                    "and as a result, this is an 'excellent burrito'.",
+                0.18f,
+                0.58f,
+                26
+            ),
+            line("1 x 120g (4oz) pouch of golden vegetable rice", 0.40f, 0.15f, 22),
+            line("500g (1lb 2oz) lean beef mince", 0.46f, 0.15f, 22),
+            line("Cook the rice according to the instructions on the packet.", 0.55f, 0.55f, 22),
+            line("170", 0.96f, 0.08f, 18),
+            line("SPEEDY & SPLENDID", 0.96f, 0.70f, 16)
+        )
+        val got = RecipeTitleParser.parse(lines)
+        assertTitle("Bostin' burrito", lines)
+        assertTrue(
+            "must not include headnote: $got",
+            !got.contains("Paul", ignoreCase = true) &&
+                !got.contains("Brummie", ignoreCase = true) &&
+                !got.contains("excellent", ignoreCase = true)
+        )
+    }
+
+    @Test
+    fun stripsProseGluedOntoBostinTitle() {
         val lines = listOf(
             line(
-                "LAMB 'N' MINT BURGERS We're all aware that burgers have had quite the makeover.",
+                "BOSTIN' BURRITO Paul reliably informs me that 'bostin' means excellent.",
                 0.10f,
                 0.55f,
                 48
@@ -182,8 +214,8 @@ class RecipeTitleParserTest {
             line("SERVES: 4", 0.06f, 0.12f, 18)
         )
         val got = RecipeTitleParser.parse(lines)
-        assertTitle("Lamb 'n' mint burgers", lines)
-        assertTrue(!got.contains("aware", ignoreCase = true))
+        assertTitle("Bostin' burrito", lines)
+        assertTrue(!got.contains("Paul", ignoreCase = true))
     }
 
     @Test
@@ -224,6 +256,16 @@ class RecipeTitleParserTest {
                     28
                 ),
                 line("SERVES: 4", 0.06f, 0.12f, 18)
+            ),
+            "Bostin' burrito" to listOf(
+                line("BOSTIN' BURRITO", 0.08f, 0.55f, 52),
+                line(
+                    "Paul reliably informs me that 'bostin' means excellent in a Brummie dialect.",
+                    0.18f,
+                    0.58f,
+                    26
+                ),
+                line("SERVES: 4", 0.06f, 0.12f, 18)
             )
         )
         val misses = mutableListOf<String>()
@@ -234,7 +276,7 @@ class RecipeTitleParserTest {
             }
         }
         assertEquals("misses=$misses", 0, misses.size)
-        assertEquals(6, cases.size)
+        assertEquals(7, cases.size)
     }
 
     @Test
