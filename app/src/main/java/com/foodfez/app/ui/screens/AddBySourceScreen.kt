@@ -47,7 +47,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import com.foodfez.app.data.CookingMethods
 import com.foodfez.app.data.ImageOrientation
 import com.foodfez.app.data.OcrService
@@ -55,12 +54,12 @@ import com.foodfez.app.data.RecipeParser
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.TagUtils
 import com.foodfez.app.data.TitleDisplay
+import com.foodfez.app.ui.components.CameraCaptureHost
 import com.foodfez.app.ui.components.CookingMethodDropdown
 import com.foodfez.app.ui.components.RotatableImagePreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private enum class SourceAddStep {
     SourcePhoto,
@@ -114,7 +113,7 @@ fun AddBySourceScreen(
     var recipeTags by remember { mutableStateOf(listOf<String>()) }
     var foodPicUri by remember { mutableStateOf<Uri?>(null) }
     var sourceCoverUri by remember { mutableStateOf<Uri?>(null) }
-    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var showCamera by remember { mutableStateOf(false) }
     var cameraTarget by remember { mutableStateOf("source") }
 
     val sources by repository.sources.collectAsState()
@@ -323,47 +322,25 @@ fun AddBySourceScreen(
         }
     }
 
-    val takePicture = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { success ->
-        val uri = cameraUri
-        if (!success || uri == null) {
-            status = "Camera capture cancelled."
-            return@rememberLauncherForActivityResult
-        }
-        scope.launch {
-            status = "Preparing picture…"
-            runCatching {
-                val oriented = withContext(Dispatchers.IO) {
-                    ImageOrientation.applyCaptureMode(context, uri, rotationMode)
-                }
-                when (cameraTarget) {
-                    "source" -> processSource(oriented)
-                    "recipe" -> processRecipe(oriented)
-                    "food" -> {
-                        foodPicUri = oriented
-                        status = "Food picture ready — save this pair."
-                    }
-                }
-            }.onFailure {
-                status = "Could not prepare picture: ${it.message}"
-            }
-        }
-    }
-
     fun launchCamera(target: String) {
-        runCatching {
-            cameraTarget = target
-            val uri = createCameraUri(context)
-            cameraUri = uri
-            takePicture.launch(uri)
-        }.onFailure {
-            Toast.makeText(context, "Camera error: ${it.message}", Toast.LENGTH_LONG).show()
-        }
+        cameraTarget = target
+        showCamera = true
     }
 
     fun launchPicker() {
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    fun acceptCameraPhoto(uri: Uri) {
+        showCamera = false
+        when (cameraTarget) {
+            "source" -> processSource(uri)
+            "recipe" -> processRecipe(uri)
+            "food" -> {
+                foodPicUri = uri
+                status = "Food picture ready — save this pair."
+            }
+        }
     }
 
     Scaffold(
@@ -610,6 +587,13 @@ fun AddBySourceScreen(
             }
         }
     }
+
+    CameraCaptureHost(
+        visible = showCamera,
+        rotationMode = rotationMode,
+        onPhotoAccepted = { acceptCameraPhoto(it) },
+        onDismiss = { showCamera = false }
+    )
 }
 
 @Composable
@@ -630,10 +614,4 @@ private fun ImageSourceButtons(
             Text("Paste from clipboard")
         }
     }
-}
-
-private fun createCameraUri(context: Context): Uri {
-    val dir = File(context.cacheDir, "camera").also { it.mkdirs() }
-    val file = File(dir, "capture_${System.currentTimeMillis()}.jpg")
-    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 }

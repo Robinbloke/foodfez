@@ -48,7 +48,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import com.foodfez.app.data.CookingMethods
 import com.foodfez.app.data.ImageOrientation
 import com.foodfez.app.data.OcrService
@@ -56,13 +55,13 @@ import com.foodfez.app.data.ParsedRecipe
 import com.foodfez.app.data.RecipeParser
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.TagUtils
+import com.foodfez.app.ui.components.CameraCaptureHost
 import com.foodfez.app.ui.components.CookingMethodDropdown
 import com.foodfez.app.ui.components.CookingTimeDropdown
 import com.foodfez.app.ui.components.RotatableImagePreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,7 +79,7 @@ fun AddRecipeScreen(
 
     var previewUri by remember { mutableStateOf<Uri?>(null) }
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var showCamera by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var status by remember {
         mutableStateOf("Choose a recipe picture, take one with the camera, or paste from the clipboard.")
@@ -205,27 +204,6 @@ fun AddRecipeScreen(
         if (uri != null) processUri(uri)
     }
 
-    val takePicture = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { success ->
-        val uri = cameraUri
-        if (success && uri != null) {
-            scope.launch {
-                status = "Preparing picture…"
-                runCatching {
-                    val oriented = withContext(Dispatchers.IO) {
-                        ImageOrientation.applyCaptureMode(context, uri, rotationMode)
-                    }
-                    processUri(oriented)
-                }.onFailure {
-                    status = "Could not prepare picture: ${it.message}"
-                }
-            }
-        } else if (!success) {
-            status = "Camera capture cancelled."
-        }
-    }
-
     val foodPicPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -281,19 +259,7 @@ fun AddRecipeScreen(
             }
 
             OutlinedButton(
-                onClick = {
-                    runCatching {
-                        val uri = createCameraImageUri(context)
-                        cameraUri = uri
-                        takePicture.launch(uri)
-                    }.onFailure {
-                        Toast.makeText(
-                            context,
-                            "Could not open camera: ${it.message}",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                },
+                onClick = { showCamera = true },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -475,6 +441,16 @@ fun AddRecipeScreen(
             )
         }
     }
+
+    CameraCaptureHost(
+        visible = showCamera,
+        rotationMode = rotationMode,
+        onPhotoAccepted = { uri ->
+            showCamera = false
+            processUri(uri)
+        },
+        onDismiss = { showCamera = false }
+    )
 }
 
 @Composable
@@ -496,16 +472,6 @@ private fun FlowTagPicker(
             }
         }
     }
-}
-
-private fun createCameraImageUri(context: Context): Uri {
-    val dir = File(context.cacheDir, "camera").also { it.mkdirs() }
-    val file = File(dir, "capture_${System.currentTimeMillis()}.jpg")
-    return FileProvider.getUriForFile(
-        context,
-        "${context.packageName}.fileprovider",
-        file
-    )
 }
 
 private fun readClipboardImage(context: Context): Bitmap? {

@@ -57,7 +57,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.foodfez.app.data.ImageOrientation
 import com.foodfez.app.data.OcrService
@@ -66,8 +65,8 @@ import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.SourceEntry
 import com.foodfez.app.data.TitleDisplay
 import com.foodfez.app.data.TitleDisplayStyle
+import com.foodfez.app.ui.components.CameraCaptureHost
 import com.foodfez.app.ui.components.RotatableImagePreview
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -243,7 +242,7 @@ private fun AddSourceDialog(
     val rotationMode by repository.imageRotationMode.collectAsState()
     var name by remember { mutableStateOf("") }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
-    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var showCamera by remember { mutableStateOf(false) }
     var readingTitle by remember { mutableStateOf(false) }
 
     fun guessNameFromPicture(uri: Uri) {
@@ -291,37 +290,8 @@ private fun AddSourceDialog(
         }
     }
 
-    val takePicture = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { success ->
-        val uri = cameraUri
-        if (success && uri != null) {
-            scope.launch {
-                runCatching {
-                    val oriented = withContext(Dispatchers.IO) {
-                        ImageOrientation.applyCaptureMode(context, uri, rotationMode)
-                    }
-                    imageUri = oriented
-                    guessNameFromPicture(oriented)
-                }.onFailure {
-                    Toast.makeText(
-                        context,
-                        "Could not prepare picture: ${it.message}",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
-        }
-    }
-
     fun launchCamera() {
-        runCatching {
-            val uri = createSourceCameraUri(context)
-            cameraUri = uri
-            takePicture.launch(uri)
-        }.onFailure {
-            Toast.makeText(context, "Camera error: ${it.message}", Toast.LENGTH_LONG).show()
-        }
+        showCamera = true
     }
 
     AlertDialog(
@@ -425,6 +395,17 @@ private fun AddSourceDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+
+    CameraCaptureHost(
+        visible = showCamera,
+        rotationMode = rotationMode,
+        onPhotoAccepted = { uri ->
+            showCamera = false
+            imageUri = uri
+            guessNameFromPicture(uri)
+        },
+        onDismiss = { showCamera = false }
+    )
 }
 
 @Composable
@@ -441,7 +422,7 @@ private fun EditSourceDialog(
     var name by remember(source.id) { mutableStateOf(source.name) }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var clearImage by remember { mutableStateOf(false) }
-    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var showCamera by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var rotating by remember { mutableStateOf(false) }
 
@@ -458,37 +439,8 @@ private fun EditSourceDialog(
         }
     }
 
-    val takePicture = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { success ->
-        val uri = cameraUri
-        if (success && uri != null) {
-            scope.launch {
-                runCatching {
-                    val oriented = withContext(Dispatchers.IO) {
-                        ImageOrientation.applyCaptureMode(context, uri, rotationMode)
-                    }
-                    imageUri = oriented
-                    clearImage = false
-                }.onFailure {
-                    Toast.makeText(
-                        context,
-                        "Could not prepare picture: ${it.message}",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
-        }
-    }
-
     fun launchCamera() {
-        runCatching {
-            val uri = createSourceCameraUri(context)
-            cameraUri = uri
-            takePicture.launch(uri)
-        }.onFailure {
-            Toast.makeText(context, "Camera error: ${it.message}", Toast.LENGTH_LONG).show()
-        }
+        showCamera = true
     }
 
     fun rotatePicture() {
@@ -636,6 +588,17 @@ private fun EditSourceDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+
+    CameraCaptureHost(
+        visible = showCamera,
+        rotationMode = rotationMode,
+        onPhotoAccepted = { uri ->
+            showCamera = false
+            imageUri = uri
+            clearImage = false
+        },
+        onDismiss = { showCamera = false }
+    )
 }
 
 @Composable
@@ -677,10 +640,4 @@ private fun SourcePicturePreview(
             Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null)
         }
     }
-}
-
-private fun createSourceCameraUri(context: Context): Uri {
-    val dir = File(context.cacheDir, "camera").also { it.mkdirs() }
-    val file = File(dir, "source_${System.currentTimeMillis()}.jpg")
-    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 }

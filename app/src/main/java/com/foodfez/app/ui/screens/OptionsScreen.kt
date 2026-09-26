@@ -109,7 +109,7 @@ fun OptionsScreen(
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                "Applied automatically after a camera picture is taken. You can still rotate with the rotate button on the preview.",
+                "Applied automatically after a camera picture is taken. You can still rotate on the confirm picture step (Retry / OK).",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
