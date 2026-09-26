@@ -15,7 +15,8 @@ enum class TitleDisplayStyle(val id: String, val label: String) {
 
 data class AppOptionsConfig(
     val titleDisplayStyle: String = TitleDisplayStyle.AS_ENTERED.id,
-    val favouritesToTop: Boolean = false
+    val favouritesToTop: Boolean = false,
+    val imageRotationMode: String = ImageRotationMode.ALWAYS_PORTRAIT.id
 )
 
 object TitleDisplay {

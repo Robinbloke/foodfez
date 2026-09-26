@@ -32,6 +32,8 @@ Remember list filters when opening a recipe and returning
 Recipe titles are taken from the top third of the page using OCR layout (size + position)
 Picture view of a recipe includes an edit cog like the text view
 Recipe title finder ignores the headnote/description under the dish name
+Options include picture rotation (No rotation / Always Portrait / Always Landscape); default Always Portrait
+Camera captures auto-rotate from that setting; previews have a 90° clockwise rotate button
 
 
 

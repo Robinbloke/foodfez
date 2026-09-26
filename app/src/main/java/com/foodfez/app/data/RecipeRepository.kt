@@ -50,6 +50,9 @@ class RecipeRepository(private val context: Context) {
     private val _favouritesToTop = MutableStateFlow(false)
     val favouritesToTop: StateFlow<Boolean> = _favouritesToTop.asStateFlow()
 
+    private val _imageRotationMode = MutableStateFlow(ImageRotationMode.ALWAYS_PORTRAIT)
+    val imageRotationMode: StateFlow<ImageRotationMode> = _imageRotationMode.asStateFlow()
+
     val rootDir: File by lazy { resolveRootDir() }
 
     private fun recipesDir(): File = File(rootDir, "recipes").also { it.mkdirs() }
@@ -122,6 +125,7 @@ class RecipeRepository(private val context: Context) {
         if (!file.exists()) {
             _titleDisplayStyle.value = TitleDisplayStyle.AS_ENTERED
             _favouritesToTop.value = false
+            _imageRotationMode.value = ImageRotationMode.ALWAYS_PORTRAIT
             return
         }
         val config = runCatching {
@@ -129,6 +133,7 @@ class RecipeRepository(private val context: Context) {
         }.getOrNull()
         _titleDisplayStyle.value = TitleDisplayStyle.fromId(config?.titleDisplayStyle)
         _favouritesToTop.value = config?.favouritesToTop == true
+        _imageRotationMode.value = ImageRotationMode.fromId(config?.imageRotationMode)
     }
 
     private fun persistOptions() {
@@ -136,7 +141,8 @@ class RecipeRepository(private val context: Context) {
             gson.toJson(
                 AppOptionsConfig(
                     titleDisplayStyle = _titleDisplayStyle.value.id,
-                    favouritesToTop = _favouritesToTop.value
+                    favouritesToTop = _favouritesToTop.value,
+                    imageRotationMode = _imageRotationMode.value.id
                 )
             )
         )
@@ -149,6 +155,11 @@ class RecipeRepository(private val context: Context) {
 
     fun setFavouritesToTop(enabled: Boolean) {
         _favouritesToTop.value = enabled
+        persistOptions()
+    }
+
+    fun setImageRotationMode(mode: ImageRotationMode) {
+        _imageRotationMode.value = mode
         persistOptions()
     }
 

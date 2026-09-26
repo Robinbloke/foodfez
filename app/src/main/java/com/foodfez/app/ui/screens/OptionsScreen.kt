@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.foodfez.app.data.ImageRotationMode
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.TitleDisplay
 import com.foodfez.app.data.TitleDisplayStyle
@@ -41,6 +42,7 @@ fun OptionsScreen(
 ) {
     val style by repository.titleDisplayStyle.collectAsState()
     val favouritesToTop by repository.favouritesToTop.collectAsState()
+    val rotationMode by repository.imageRotationMode.collectAsState()
 
     Scaffold(
         topBar = {
@@ -96,6 +98,43 @@ fun OptionsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
+            Text(
+                "Picture rotation",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                "Applied automatically after a camera picture is taken. You can still rotate with the rotate button on the preview.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Column(modifier = Modifier.selectableGroup()) {
+                ImageRotationMode.entries.forEach { option ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = rotationMode == option,
+                                onClick = { repository.setImageRotationMode(option) },
+                                role = Role.RadioButton
+                            )
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = rotationMode == option,
+                            onClick = null
+                        )
+                        Text(
+                            option.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(start = 12.dp)
+                        )
                     }
                 }
             }

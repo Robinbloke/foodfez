@@ -49,16 +49,19 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import coil.compose.AsyncImage
+import com.foodfez.app.data.CookingMethods
+import com.foodfez.app.data.ImageOrientation
 import com.foodfez.app.data.OcrService
 import com.foodfez.app.data.ParsedRecipe
 import com.foodfez.app.data.RecipeParser
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.TagUtils
-import com.foodfez.app.data.CookingMethods
 import com.foodfez.app.ui.components.CookingMethodDropdown
 import com.foodfez.app.ui.components.CookingTimeDropdown
+import com.foodfez.app.ui.components.RotatableImagePreview
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,6 +76,7 @@ fun AddRecipeScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val commonTags by repository.commonTags.collectAsState()
+    val rotationMode by repository.imageRotationMode.collectAsState()
 
     var previewUri by remember { mutableStateOf<Uri?>(null) }
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -122,22 +126,68 @@ fun AddRecipeScreen(
         }
     }
 
-    fun processBitmap(bitmap: Bitmap) {
+    fun processBitmap(bitmap: Bitmap, applyCaptureOrientation: Boolean = false) {
         scope.launch {
             busy = true
             status = "Reading text from picture…"
             runCatching {
-                val lines = ocrService.extractLines(bitmap)
-                val text = lines.joinToString("\n") { it.text }.ifBlank {
-                    ocrService.extractText(bitmap)
+                val oriented = if (applyCaptureOrientation) {
+                    ImageOrientation.applyCaptureMode(bitmap, rotationMode)
+                } else {
+                    bitmap
                 }
-                val page = ocrService.detectPageNumber(bitmap)
+                val lines = ocrService.extractLines(oriented)
+                val text = lines.joinToString("\n") { it.text }.ifBlank {
+                    ocrService.extractText(oriented)
+                }
+                val page = ocrService.detectPageNumber(oriented)
                 val parsed = RecipeParser.parse(text, lines, commonTags, source, page)
-                previewBitmap = bitmap
+                previewBitmap = oriented
                 previewUri = null
                 applyParsed(parsed, text)
             }.onFailure {
                 status = "Could not read image: ${it.message}"
+            }
+            busy = false
+        }
+    }
+
+    fun rotatePreview() {
+        scope.launch {
+            busy = true
+            status = "Rotating picture…"
+            runCatching {
+                when {
+                    previewUri != null -> {
+                        val rotated = withContext(Dispatchers.IO) {
+                            ImageOrientation.rotateClockwise90(context, previewUri!!)
+                        }
+                        processUri(rotated)
+                    }
+                    previewBitmap != null -> {
+                        val rotated = withContext(Dispatchers.IO) {
+                            ImageOrientation.rotateClockwise90(previewBitmap!!)
+                        }
+                        processBitmap(rotated, applyCaptureOrientation = false)
+                    }
+                }
+            }.onFailure {
+                status = "Could not rotate: ${it.message}"
+                busy = false
+            }
+        }
+    }
+
+    fun rotateFoodPic() {
+        val uri = foodPicUri ?: return
+        scope.launch {
+            busy = true
+            runCatching {
+                foodPicUri = withContext(Dispatchers.IO) {
+                    ImageOrientation.rotateClockwise90(context, uri)
+                }
+            }.onFailure {
+                Toast.makeText(context, "Could not rotate: ${it.message}", Toast.LENGTH_LONG).show()
             }
             busy = false
         }
@@ -160,7 +210,17 @@ fun AddRecipeScreen(
     ) { success ->
         val uri = cameraUri
         if (success && uri != null) {
-            processUri(uri)
+            scope.launch {
+                status = "Preparing picture…"
+                runCatching {
+                    val oriented = withContext(Dispatchers.IO) {
+                        ImageOrientation.applyCaptureMode(context, uri, rotationMode)
+                    }
+                    processUri(oriented)
+                }.onFailure {
+                    status = "Could not prepare picture: ${it.message}"
+                }
+            }
         } else if (!success) {
             status = "Camera capture cancelled."
         }
@@ -246,7 +306,7 @@ fun AddRecipeScreen(
                     if (bitmap == null) {
                         Toast.makeText(context, "No image found on the clipboard", Toast.LENGTH_SHORT).show()
                     } else {
-                        processBitmap(bitmap)
+                        processBitmap(bitmap, applyCaptureOrientation = true)
                     }
                 },
                 enabled = !busy,
@@ -261,13 +321,13 @@ fun AddRecipeScreen(
 
             val model = previewUri ?: previewBitmap
             if (model != null) {
-                AsyncImage(
+                RotatableImagePreview(
                     model = model,
                     contentDescription = "Recipe picture",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp)
+                    onRotate = { rotatePreview() },
+                    rotateEnabled = !busy,
+                    height = 220.dp,
+                    contentScale = ContentScale.Fit
                 )
             }
 
@@ -314,13 +374,13 @@ fun AddRecipeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (foodPicUri != null) {
-                    AsyncImage(
+                    RotatableImagePreview(
                         model = foodPicUri,
                         contentDescription = "Food picture",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(140.dp)
+                        onRotate = { rotateFoodPic() },
+                        rotateEnabled = !busy,
+                        height = 140.dp,
+                        contentScale = ContentScale.Crop
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -59,14 +59,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
+import com.foodfez.app.data.ImageOrientation
 import com.foodfez.app.data.OcrService
 import com.foodfez.app.data.RecipeParser
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.SourceEntry
 import com.foodfez.app.data.TitleDisplay
 import com.foodfez.app.data.TitleDisplayStyle
+import com.foodfez.app.ui.components.RotatableImagePreview
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -236,6 +240,7 @@ private fun AddSourceDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val rotationMode by repository.imageRotationMode.collectAsState()
     var name by remember { mutableStateOf("") }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -260,6 +265,23 @@ private fun AddSourceDialog(
         }
     }
 
+    fun rotatePicture() {
+        val uri = imageUri ?: return
+        scope.launch {
+            readingTitle = true
+            runCatching {
+                val rotated = withContext(Dispatchers.IO) {
+                    ImageOrientation.rotateClockwise90(context, uri)
+                }
+                imageUri = rotated
+                guessNameFromPicture(rotated)
+            }.onFailure {
+                readingTitle = false
+                Toast.makeText(context, "Could not rotate: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -274,8 +296,21 @@ private fun AddSourceDialog(
     ) { success ->
         val uri = cameraUri
         if (success && uri != null) {
-            imageUri = uri
-            guessNameFromPicture(uri)
+            scope.launch {
+                runCatching {
+                    val oriented = withContext(Dispatchers.IO) {
+                        ImageOrientation.applyCaptureMode(context, uri, rotationMode)
+                    }
+                    imageUri = oriented
+                    guessNameFromPicture(oriented)
+                }.onFailure {
+                    Toast.makeText(
+                        context,
+                        "Could not prepare picture: ${it.message}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
         }
     }
 
@@ -312,7 +347,11 @@ private fun AddSourceDialog(
                     }
                 )
                 Text("Picture", style = MaterialTheme.typography.titleSmall)
-                SourcePicturePreview(preview = imageUri)
+                SourcePicturePreview(
+                    preview = imageUri,
+                    onRotate = if (imageUri != null) ({ rotatePicture() }) else null,
+                    rotateEnabled = !readingTitle
+                )
                 if (readingTitle) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -396,12 +435,15 @@ private fun EditSourceDialog(
     onSaved: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val recipes by repository.recipes.collectAsState()
+    val rotationMode by repository.imageRotationMode.collectAsState()
     var name by remember(source.id) { mutableStateOf(source.name) }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var clearImage by remember { mutableStateOf(false) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var rotating by remember { mutableStateOf(false) }
 
     val isEmpty = remember(source.name, recipes) {
         recipes.none { it.source.equals(source.name, ignoreCase = true) }
@@ -421,8 +463,21 @@ private fun EditSourceDialog(
     ) { success ->
         val uri = cameraUri
         if (success && uri != null) {
-            imageUri = uri
-            clearImage = false
+            scope.launch {
+                runCatching {
+                    val oriented = withContext(Dispatchers.IO) {
+                        ImageOrientation.applyCaptureMode(context, uri, rotationMode)
+                    }
+                    imageUri = oriented
+                    clearImage = false
+                }.onFailure {
+                    Toast.makeText(
+                        context,
+                        "Could not prepare picture: ${it.message}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
         }
     }
 
@@ -436,7 +491,41 @@ private fun EditSourceDialog(
         }
     }
 
-    val preview: Any? = when {
+    fun rotatePicture() {
+        val current = imageUri
+        if (current != null) {
+            scope.launch {
+                rotating = true
+                runCatching {
+                    imageUri = withContext(Dispatchers.IO) {
+                        ImageOrientation.rotateClockwise90(context, current)
+                    }
+                    clearImage = false
+                }.onFailure {
+                    Toast.makeText(context, "Could not rotate: ${it.message}", Toast.LENGTH_LONG).show()
+                }
+                rotating = false
+            }
+            return
+        }
+        // Rotate existing on-disk source image into a new cache URI.
+        val file = repository.sourceImageFile(source) ?: return
+        if (!file.exists()) return
+        scope.launch {
+            rotating = true
+            runCatching {
+                imageUri = withContext(Dispatchers.IO) {
+                    ImageOrientation.rotateClockwise90(context, file)
+                }
+                clearImage = false
+            }.onFailure {
+                Toast.makeText(context, "Could not rotate: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+            rotating = false
+        }
+    }
+
+    val previewModel: Any? = when {
         imageUri != null -> imageUri
         !clearImage -> repository.sourceImageFile(source)
         else -> null
@@ -491,7 +580,11 @@ private fun EditSourceDialog(
                     singleLine = true
                 )
                 Text("Picture", style = MaterialTheme.typography.titleSmall)
-                SourcePicturePreview(preview = preview)
+                SourcePicturePreview(
+                    preview = previewModel,
+                    onRotate = if (previewModel != null) ({ rotatePicture() }) else null,
+                    rotateEnabled = !rotating
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
@@ -500,12 +593,12 @@ private fun EditSourceDialog(
                             )
                         }
                     ) {
-                        Text(if (preview == null) "Add picture" else "Change")
+                        Text(if (previewModel == null) "Add picture" else "Change")
                     }
                     OutlinedButton(onClick = { launchCamera() }) {
                         Text("Camera")
                     }
-                    if (preview != null) {
+                    if (previewModel != null) {
                         TextButton(
                             onClick = {
                                 imageUri = null
@@ -546,17 +639,32 @@ private fun EditSourceDialog(
 }
 
 @Composable
-private fun SourcePicturePreview(preview: Any?) {
+private fun SourcePicturePreview(
+    preview: Any?,
+    onRotate: (() -> Unit)? = null,
+    rotateEnabled: Boolean = true
+) {
     if (preview != null) {
-        AsyncImage(
-            model = preview,
-            contentDescription = "Source picture",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(140.dp)
-                .clip(RoundedCornerShape(8.dp))
-        )
+        if (onRotate != null) {
+            RotatableImagePreview(
+                model = preview,
+                contentDescription = "Source picture",
+                onRotate = onRotate,
+                rotateEnabled = rotateEnabled,
+                height = 140.dp,
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            AsyncImage(
+                model = preview,
+                contentDescription = "Source picture",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            )
+        }
     } else {
         Box(
             modifier = Modifier

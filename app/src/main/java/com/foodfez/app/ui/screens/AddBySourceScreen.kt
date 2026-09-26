@@ -48,15 +48,18 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import coil.compose.AsyncImage
 import com.foodfez.app.data.CookingMethods
+import com.foodfez.app.data.ImageOrientation
 import com.foodfez.app.data.OcrService
 import com.foodfez.app.data.RecipeParser
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.TagUtils
 import com.foodfez.app.data.TitleDisplay
 import com.foodfez.app.ui.components.CookingMethodDropdown
+import com.foodfez.app.ui.components.RotatableImagePreview
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 private enum class SourceAddStep {
@@ -79,6 +82,7 @@ fun AddBySourceScreen(
     val scope = rememberCoroutineScope()
     val commonTags by repository.commonTags.collectAsState()
     val titleStyle by repository.titleDisplayStyle.collectAsState()
+    val rotationMode by repository.imageRotationMode.collectAsState()
     val preset = remember(existingSourceId) {
         existingSourceId?.let { repository.getSource(it) }
     }
@@ -154,20 +158,20 @@ fun AddBySourceScreen(
         }
     }
 
-    fun processSourceBitmap(bitmap: Bitmap) {
+    fun processSourceBitmap(bitmap: Bitmap, applyCaptureOrientation: Boolean = false) {
         scope.launch {
             busy = true
             status = "Reading source…"
             runCatching {
-                val lines = ocrService.extractLines(bitmap)
-                val dir = File(context.cacheDir, "camera").also { it.mkdirs() }
-                val file = File(dir, "source_${System.currentTimeMillis()}.jpg")
-                file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-                val uri = FileProvider.getUriForFile(
-                    context,
-                    "${context.packageName}.fileprovider",
-                    file
-                )
+                val oriented = if (applyCaptureOrientation) {
+                    ImageOrientation.applyCaptureMode(bitmap, rotationMode)
+                } else {
+                    bitmap
+                }
+                val lines = ocrService.extractLines(oriented)
+                val uri = withContext(Dispatchers.IO) {
+                    ImageOrientation.writeCacheJpeg(context, oriented)
+                }
                 val guessed = RecipeParser.parseSourceName(lines).ifBlank { "Source" }
                 val entry = repository.ensureSource(guessed, uri)
                 sourceId = entry.id
@@ -202,6 +206,38 @@ fun AddBySourceScreen(
                 status = "Add a food picture for this recipe, or skip it."
             }.onFailure {
                 status = "Could not read recipe page: ${it.message}"
+            }
+            busy = false
+        }
+    }
+
+    fun rotateRecipePage() {
+        val uri = recipeUri ?: return
+        scope.launch {
+            busy = true
+            status = "Rotating recipe page…"
+            runCatching {
+                val rotated = withContext(Dispatchers.IO) {
+                    ImageOrientation.rotateClockwise90(context, uri)
+                }
+                processRecipe(rotated)
+            }.onFailure {
+                status = "Could not rotate: ${it.message}"
+                busy = false
+            }
+        }
+    }
+
+    fun rotateFoodPic() {
+        val uri = foodPicUri ?: return
+        scope.launch {
+            busy = true
+            runCatching {
+                foodPicUri = withContext(Dispatchers.IO) {
+                    ImageOrientation.rotateClockwise90(context, uri)
+                }
+            }.onFailure {
+                Toast.makeText(context, "Could not rotate: ${it.message}", Toast.LENGTH_LONG).show()
             }
             busy = false
         }
@@ -267,12 +303,22 @@ fun AddBySourceScreen(
             status = "Camera capture cancelled."
             return@rememberLauncherForActivityResult
         }
-        when (cameraTarget) {
-            "source" -> processSource(uri)
-            "recipe" -> processRecipe(uri)
-            "food" -> {
-                foodPicUri = uri
-                status = "Food picture ready — save this pair."
+        scope.launch {
+            status = "Preparing picture…"
+            runCatching {
+                val oriented = withContext(Dispatchers.IO) {
+                    ImageOrientation.applyCaptureMode(context, uri, rotationMode)
+                }
+                when (cameraTarget) {
+                    "source" -> processSource(oriented)
+                    "recipe" -> processRecipe(oriented)
+                    "food" -> {
+                        foodPicUri = oriented
+                        status = "Food picture ready — save this pair."
+                    }
+                }
+            }.onFailure {
+                status = "Could not prepare picture: ${it.message}"
             }
         }
     }
@@ -339,7 +385,7 @@ fun AddBySourceScreen(
                             if (bmp == null) {
                                 Toast.makeText(context, "No image on clipboard", Toast.LENGTH_SHORT).show()
                             } else {
-                                processSourceBitmap(bmp)
+                                processSourceBitmap(bmp, applyCaptureOrientation = true)
                             }
                         }
                     )
@@ -393,17 +439,18 @@ fun AddBySourceScreen(
                             if (bmp == null) {
                                 Toast.makeText(context, "No image on clipboard", Toast.LENGTH_SHORT).show()
                             } else {
-                                val dir = File(context.cacheDir, "camera").also { it.mkdirs() }
-                                val file = File(dir, "paste_${System.currentTimeMillis()}.jpg")
-                                file.outputStream().use {
-                                    bmp.compress(Bitmap.CompressFormat.JPEG, 92, it)
+                                scope.launch {
+                                    status = "Preparing picture…"
+                                    runCatching {
+                                        val oriented = ImageOrientation.applyCaptureMode(bmp, rotationMode)
+                                        val uri = withContext(Dispatchers.IO) {
+                                            ImageOrientation.writeCacheJpeg(context, oriented)
+                                        }
+                                        processRecipe(uri)
+                                    }.onFailure {
+                                        status = "Could not prepare picture: ${it.message}"
+                                    }
                                 }
-                                val uri = FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.fileprovider",
-                                    file
-                                )
-                                processRecipe(uri)
                             }
                         }
                     )
@@ -428,13 +475,13 @@ fun AddBySourceScreen(
                         Text("Page $recipePage", style = MaterialTheme.typography.bodySmall)
                     }
                     recipeUri?.let { uri ->
-                        AsyncImage(
+                        RotatableImagePreview(
                             model = uri,
                             contentDescription = "Recipe page",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
+                            onRotate = { rotateRecipePage() },
+                            rotateEnabled = !busy,
+                            height = 160.dp,
+                            contentScale = ContentScale.Fit
                         )
                     }
                     OutlinedTextField(
@@ -459,13 +506,13 @@ fun AddBySourceScreen(
                     )
                     Text("Food picture", style = MaterialTheme.typography.titleSmall)
                     if (foodPicUri != null) {
-                        AsyncImage(
+                        RotatableImagePreview(
                             model = foodPicUri,
                             contentDescription = "Food picture",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(140.dp)
+                            onRotate = { rotateFoodPic() },
+                            rotateEnabled = !busy,
+                            height = 140.dp,
+                            contentScale = ContentScale.Crop
                         )
                     }
                     ImageSourceButtons(
@@ -477,17 +524,21 @@ fun AddBySourceScreen(
                             if (bmp == null) {
                                 Toast.makeText(context, "No image on clipboard", Toast.LENGTH_SHORT).show()
                             } else {
-                                val dir = File(context.cacheDir, "camera").also { it.mkdirs() }
-                                val file = File(dir, "food_paste_${System.currentTimeMillis()}.jpg")
-                                file.outputStream().use {
-                                    bmp.compress(Bitmap.CompressFormat.JPEG, 92, it)
+                                scope.launch {
+                                    runCatching {
+                                        val oriented = ImageOrientation.applyCaptureMode(bmp, rotationMode)
+                                        foodPicUri = withContext(Dispatchers.IO) {
+                                            ImageOrientation.writeCacheJpeg(context, oriented)
+                                        }
+                                        status = "Food picture ready — save this pair."
+                                    }.onFailure {
+                                        Toast.makeText(
+                                            context,
+                                            "Could not prepare picture: ${it.message}",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
                                 }
-                                foodPicUri = FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.fileprovider",
-                                    file
-                                )
-                                status = "Food picture ready — save this pair."
                             }
                         }
                     )

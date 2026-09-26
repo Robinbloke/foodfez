@@ -1,0 +1,15 @@
+---
+description: FoodFez "deploy apk" means build, version-mark, copy to Downloads, local git commit
+alwaysApply: true
+---
+
+# Deploy APK
+
+When the user says **deploy apk** (or equivalent), do all of the following:
+
+1. Build the debug APK (`./gradlew :app:assembleDebug`), requesting full permissions if the sandbox blocks Gradle.
+2. Version-mark the file as `FoodFez-{versionName}.apk` using `versionName` from `app/build.gradle.kts` (do **not** bump the version unless asked).
+3. Copy it to `~/Downloads/FoodFez-{versionName}.apk`.
+4. Commit pending work to **local** git (exclude `Todo.txt` unless asked). Do **not** push to remote unless explicitly asked.
+
+Confirm with the APK path, `versionName`, and local commit hash.
