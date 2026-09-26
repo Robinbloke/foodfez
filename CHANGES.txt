@@ -29,12 +29,11 @@ Page number detection uses header/footer/side margins with side-band rotation OC
 Add Slow Cooker as a cooking method with its own icon
 Replace method filter Other with None (shopping-bag icon); list shows it when no method is set
 Remember list filters when opening a recipe and returning
+Recipe titles are taken from the top third of the page using OCR layout (size + position)
 
 
 
 TODO
-
-Better menu item name scanning
 
 
 
