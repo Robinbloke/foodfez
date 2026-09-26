@@ -30,6 +30,8 @@ Add Slow Cooker as a cooking method with its own icon
 Replace method filter Other with None (shopping-bag icon); list shows it when no method is set
 Remember list filters when opening a recipe and returning
 Recipe titles are taken from the top third of the page using OCR layout (size + position)
+Picture view of a recipe includes an edit cog like the text view
+Recipe title finder ignores the headnote/description under the dish name
 
 
 

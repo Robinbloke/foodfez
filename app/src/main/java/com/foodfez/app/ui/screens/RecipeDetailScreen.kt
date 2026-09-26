@@ -252,13 +252,29 @@ fun RecipeDetailScreen(
     ) { padding ->
         when (viewMode) {
             RecipeViewMode.Image -> {
-                ZoomableRecipeImage(
-                    recipe = recipe,
-                    imageFile = repository.imageFileFor(recipe),
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding)
-                )
+                ) {
+                    ZoomableRecipeImage(
+                        recipe = recipe,
+                        imageFile = repository.imageFileFor(recipe),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    IconButton(
+                        onClick = { viewMode = RecipeViewMode.Edit },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(16.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Settings,
+                            contentDescription = "Edit recipe",
+                            tint = Color.White
+                        )
+                    }
+                }
             }
             RecipeViewMode.Details -> {
                 RecipeDetailsPane(

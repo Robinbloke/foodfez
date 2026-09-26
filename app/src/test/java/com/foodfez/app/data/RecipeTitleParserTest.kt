@@ -141,6 +141,52 @@ class RecipeTitleParserTest {
     }
 
     @Test
+    fun lambNMintBurgers_ignoresHeadnoteUnderTitle() {
+        // recipes/names/Lamb 'n' mint burgers.jpg
+        val lines = listOf(
+            line("SERVES: 4", 0.06f, 0.12f, 18),
+            line("PREP: 5 MINS", 0.09f, 0.12f, 18),
+            line("COOK: 15 MINS", 0.12f, 0.12f, 18),
+            line("CALORIES: 498", 0.15f, 0.12f, 18),
+            line("LAMB 'N' MINT BURGERS", 0.08f, 0.55f, 52),
+            line(
+                "We're all aware that burgers have had quite the makeover in the last few years: " +
+                    "smash burgers, giant burgers, burgers served inside a brioche bun.",
+                0.18f,
+                0.58f,
+                28
+            ),
+            line("500g (1lb 2oz) lean lamb mince", 0.40f, 0.15f, 22),
+            line("2 tablespoons mint sauce", 0.46f, 0.15f, 22),
+            line("168", 0.96f, 0.08f, 18),
+            line("SPEEDY & SPLENDID", 0.96f, 0.75f, 16)
+        )
+        val got = RecipeTitleParser.parse(lines)
+        assertTitle("Lamb 'n' mint burgers", lines)
+        assertTrue(
+            "must not include headnote: $got",
+            !got.contains("aware", ignoreCase = true) &&
+                !got.contains("makeover", ignoreCase = true)
+        )
+    }
+
+    @Test
+    fun stripsProseGluedOntoAllCapsTitle() {
+        val lines = listOf(
+            line(
+                "LAMB 'N' MINT BURGERS We're all aware that burgers have had quite the makeover.",
+                0.10f,
+                0.55f,
+                48
+            ),
+            line("SERVES: 4", 0.06f, 0.12f, 18)
+        )
+        val got = RecipeTitleParser.parse(lines)
+        assertTitle("Lamb 'n' mint burgers", lines)
+        assertTrue(!got.contains("aware", ignoreCase = true))
+    }
+
+    @Test
     fun allNamesFixturesHitRateIs100Percent() {
         val cases = listOf(
             "Cajun style prawns & spicy rice" to listOf(
@@ -168,6 +214,16 @@ class RecipeTitleParserTest {
             "the best pasta salad" to listOf(
                 line("The Best Pasta Salad", 0.12f, 0.50f, 54),
                 line("SERVES 4", 0.20f, 0.50f, 24)
+            ),
+            "Lamb 'n' mint burgers" to listOf(
+                line("LAMB 'N' MINT BURGERS", 0.08f, 0.55f, 52),
+                line(
+                    "We're all aware that burgers have had quite the makeover in the last few years.",
+                    0.18f,
+                    0.58f,
+                    28
+                ),
+                line("SERVES: 4", 0.06f, 0.12f, 18)
             )
         )
         val misses = mutableListOf<String>()
@@ -178,7 +234,7 @@ class RecipeTitleParserTest {
             }
         }
         assertEquals("misses=$misses", 0, misses.size)
-        assertEquals(5, cases.size)
+        assertEquals(6, cases.size)
     }
 
     @Test
@@ -192,5 +248,19 @@ class RecipeTitleParserTest {
         """.trimIndent()
         val got = RecipeTitleParser.parsePlainText(text)
         assertTrue(RecipeTitleParser.titlesMatch("Cajun style prawns & spicy rice", got))
+    }
+
+    @Test
+    fun plainTextLambIgnoresDescription() {
+        val text = """
+            SERVES: 4
+            PREP: 5 MINS
+            LAMB 'N' MINT BURGERS
+            We're all aware that burgers have had quite the makeover in the last few years.
+            500g lean lamb mince
+        """.trimIndent()
+        val got = RecipeTitleParser.parsePlainText(text)
+        assertTrue(RecipeTitleParser.titlesMatch("Lamb 'n' mint burgers", got))
+        assertTrue(!got.contains("aware", ignoreCase = true))
     }
 }
