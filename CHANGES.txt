@@ -34,6 +34,7 @@ Picture view of a recipe includes an edit cog like the text view
 Recipe title finder ignores the headnote/description under the dish name
 Options include picture rotation (No rotation / Always Portrait / Always Landscape); default Always Portrait
 Camera captures auto-rotate from that setting; previews have a 90° clockwise rotate button
+Rename Add by source to Add by new source; rotate control is clearer under previews
 
 
 

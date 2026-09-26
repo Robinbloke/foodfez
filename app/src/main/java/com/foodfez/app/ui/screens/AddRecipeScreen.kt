@@ -259,7 +259,7 @@ fun AddRecipeScreen(
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Add by source")
+                Text("Add by new source")
             }
 
             Button(

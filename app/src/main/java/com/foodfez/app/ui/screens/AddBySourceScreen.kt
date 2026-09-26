@@ -113,6 +113,7 @@ fun AddBySourceScreen(
     var recipePage by remember { mutableStateOf("") }
     var recipeTags by remember { mutableStateOf(listOf<String>()) }
     var foodPicUri by remember { mutableStateOf<Uri?>(null) }
+    var sourceCoverUri by remember { mutableStateOf<Uri?>(null) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
     var cameraTarget by remember { mutableStateOf("source") }
 
@@ -149,6 +150,7 @@ fun AddBySourceScreen(
                 val entry = repository.ensureSource(guessed, uri)
                 sourceId = entry.id
                 sourceName = entry.name
+                sourceCoverUri = uri
                 step = SourceAddStep.ConfirmSource
                 status = "Confirm the source name, then add recipe pages."
             }.onFailure {
@@ -176,6 +178,7 @@ fun AddBySourceScreen(
                 val entry = repository.ensureSource(guessed, uri)
                 sourceId = entry.id
                 sourceName = entry.name
+                sourceCoverUri = uri
                 step = SourceAddStep.ConfirmSource
                 status = "Confirm the source name, then add recipe pages."
             }.onFailure {
@@ -238,6 +241,31 @@ fun AddBySourceScreen(
                 }
             }.onFailure {
                 Toast.makeText(context, "Could not rotate: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+            busy = false
+        }
+    }
+
+    fun rotateSourceCover() {
+        val uri = sourceCoverUri ?: return
+        scope.launch {
+            busy = true
+            status = "Rotating source picture…"
+            runCatching {
+                val rotated = withContext(Dispatchers.IO) {
+                    ImageOrientation.rotateClockwise90(context, uri)
+                }
+                sourceCoverUri = rotated
+                val id = sourceId
+                if (id != null) {
+                    repository.updateSource(id, sourceName, imageUri = rotated)
+                }
+                val lines = ocrService.extractLines(rotated)
+                val guessed = RecipeParser.parseSourceName(lines)
+                if (guessed.isNotBlank()) sourceName = guessed
+                status = "Confirm the source name, then add recipe pages."
+            }.onFailure {
+                status = "Could not rotate: ${it.message}"
             }
             busy = false
         }
@@ -343,7 +371,7 @@ fun AddBySourceScreen(
             TopAppBar(
                 title = {
                     Text(
-                        if (existingSourceId != null) "Add to source" else "Add by source"
+                        if (existingSourceId != null) "Add to source" else "Add by new source"
                     )
                 },
                 navigationIcon = {
@@ -392,6 +420,16 @@ fun AddBySourceScreen(
                 }
 
                 SourceAddStep.ConfirmSource -> {
+                    if (sourceCoverUri != null) {
+                        RotatableImagePreview(
+                            model = sourceCoverUri,
+                            contentDescription = "Source picture",
+                            onRotate = { rotateSourceCover() },
+                            rotateEnabled = !busy,
+                            height = 180.dp,
+                            contentScale = ContentScale.Fit
+                        )
+                    }
                     OutlinedTextField(
                         value = sourceName,
                         onValueChange = { sourceName = it },
@@ -407,9 +445,13 @@ fun AddBySourceScreen(
                                 runCatching {
                                     val id = sourceId
                                     if (id != null) {
-                                        repository.updateSource(id, sourceName)
+                                        repository.updateSource(
+                                            id,
+                                            sourceName,
+                                            imageUri = sourceCoverUri
+                                        )
                                     } else {
-                                        repository.ensureSource(sourceName)
+                                        repository.ensureSource(sourceName, sourceCoverUri)
                                     }
                                 }.onFailure {
                                     Toast.makeText(

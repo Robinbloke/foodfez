@@ -370,14 +370,14 @@ fun RecipeListScreen(
                                 addChooserOpen = false
                                 onAddBySource()
                             }
-                        ) { Text("Add by source") }
+                        ) { Text("Add by new source") }
                         TextButton(
                             onClick = {
                                 addChooserOpen = false
                                 if (sources.isEmpty()) {
                                     Toast.makeText(
                                         context,
-                                        "No sources yet — use Add by source first",
+                                        "No sources yet — use Add by new source first",
                                         Toast.LENGTH_LONG
                                     ).show()
                                 } else {

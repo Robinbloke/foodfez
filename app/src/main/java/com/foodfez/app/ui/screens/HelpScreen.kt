@@ -49,7 +49,7 @@ fun HelpScreen(onBack: () -> Unit) {
         ),
         HelpSlide(
             R.drawable.help_slide_3,
-            "Add by source",
+            "Add by new source",
             "Scan a book cover or blog title, confirm the source name, then add recipe pages (and food pics) in a loop — all tagged with that source."
         ),
         HelpSlide(
