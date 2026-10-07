@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Block
@@ -43,7 +44,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -540,13 +541,21 @@ fun RecipeListScreen(
                         onClick = { sourceMenuOpen = true },
                         label = {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                imageVector = Icons.AutoMirrored.Outlined.MenuBook,
                                 contentDescription = "Filter by source",
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         },
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = sourceActive,
+                            borderColor = Color.Transparent,
+                            selectedBorderColor = Color.Transparent
+                        ),
                         colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color.Transparent,
                             selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                            labelColor = MaterialTheme.colorScheme.onSurface,
                             selectedLabelColor = MaterialTheme.colorScheme.primary,
                             selectedLeadingIconColor = MaterialTheme.colorScheme.primary
                         )
@@ -647,13 +656,21 @@ fun RecipeListScreen(
                         onClick = { timeMenuOpen = true },
                         label = {
                             Icon(
-                                imageVector = Icons.Default.Timer,
+                                imageVector = Icons.Outlined.Timer,
                                 contentDescription = "Filter by max time",
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         },
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = timeActive,
+                            borderColor = Color.Transparent,
+                            selectedBorderColor = Color.Transparent
+                        ),
                         colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color.Transparent,
                             selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                            labelColor = MaterialTheme.colorScheme.onSurface,
                             selectedLabelColor = MaterialTheme.colorScheme.primary,
                             selectedLeadingIconColor = MaterialTheme.colorScheme.primary
                         )

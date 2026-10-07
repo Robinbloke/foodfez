@@ -41,12 +41,12 @@ List filter row has a search icon for free-text recipe title search (with Clear;
 Overflow menu includes Manage sources; book icon removed from the list filter row
 Source and max-time filters are book and stopwatch icon chips like the other list filters
 Source filter allows multi-select; dropdown shows source icons and uses Any instead of All
+Source and max-time filter chips use outlined icons on a transparent background
 
 
 
 TODO
 
-Picture view of a recipe includes an edit cog like the text view
 Better help menus
 Ingrediants extraction and display
 Allow Copy of displayed full text
