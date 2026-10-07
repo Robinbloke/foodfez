@@ -6,7 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +42,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,8 +50,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -59,7 +57,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -85,7 +82,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -481,61 +477,63 @@ fun RecipeListScreen(
                 }
             }
 
+            val titleSearchActive = titleSearch.isNotBlank()
+            val sourceActive = selectedSource != null
+            val timeActive = maxMinutes != null
+            val filtersActive = favouritesOnly ||
+                titleSearchActive ||
+                selectedTags.isNotEmpty() ||
+                selectedGroupIds.isNotEmpty() ||
+                sourceActive ||
+                timeActive ||
+                selectedMethods.isNotEmpty()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                ExposedDropdownMenuBox(
-                    expanded = sourceMenuOpen,
-                    onExpandedChange = { sourceMenuOpen = it },
-                    modifier = Modifier
-                        .weight(1.2f)
-                        .width(0.dp)
-                ) {
-                    val sourceDisplay =
-                        selectedSource?.let { TitleDisplay.format(it, titleStyle) } ?: "All"
-                    val sourceInteraction = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .menuAnchor()
-                            .fillMaxWidth()
-                            .height(OutlinedTextFieldDefaults.MinHeight)
-                    ) {
-                        OutlinedTextFieldDefaults.DecorationBox(
-                            value = sourceDisplay,
-                            innerTextField = {
-                                Text(
-                                    text = sourceDisplay,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            },
-                            enabled = true,
-                            singleLine = true,
-                            visualTransformation = VisualTransformation.None,
-                            interactionSource = sourceInteraction,
-                            label = { Text("Source") },
-                            trailingIcon = {
-                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = sourceMenuOpen)
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(),
-                            container = {
-                                OutlinedTextFieldDefaults.ContainerBox(
-                                    enabled = true,
-                                    isError = false,
-                                    interactionSource = sourceInteraction,
-                                    colors = OutlinedTextFieldDefaults.colors()
-                                )
-                            }
+                FilterChip(
+                    selected = false,
+                    enabled = filtersActive,
+                    onClick = {
+                        favouritesOnly = false
+                        titleSearch = ""
+                        selectedTags = emptySet()
+                        selectedGroupIds = emptySet()
+                        focusedGroupId = null
+                        selectedSource = null
+                        maxMinutes = null
+                        selectedMethods = emptySet()
+                    },
+                    label = {
+                        Icon(
+                            imageVector = Icons.Default.Block,
+                            contentDescription = "Clear filters",
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                    ExposedDropdownMenu(
+                )
+                Box {
+                    FilterChip(
+                        selected = sourceActive,
+                        onClick = { sourceMenuOpen = true },
+                        label = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = "Filter by source",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                            selectedLabelColor = MaterialTheme.colorScheme.primary,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.primary
+                        )
+                    )
+                    DropdownMenu(
                         expanded = sourceMenuOpen,
                         onDismissRequest = { sourceMenuOpen = false },
                         modifier = Modifier.width(sourceMenuWidth)
@@ -564,54 +562,24 @@ fun RecipeListScreen(
                         }
                     }
                 }
-                ExposedDropdownMenuBox(
-                    expanded = timeMenuOpen,
-                    onExpandedChange = { timeMenuOpen = it },
-                    modifier = Modifier
-                        .weight(1f)
-                        .width(0.dp)
-                ) {
-                    val timeDisplay = maxMinutes?.let { TagUtils.formatCookingTimeLabel(it) }
-                        ?: "Any time"
-                    val timeInteraction = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .menuAnchor()
-                            .fillMaxWidth()
-                            .height(OutlinedTextFieldDefaults.MinHeight)
-                    ) {
-                        OutlinedTextFieldDefaults.DecorationBox(
-                            value = timeDisplay,
-                            innerTextField = {
-                                Text(
-                                    text = timeDisplay,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            },
-                            enabled = true,
-                            singleLine = true,
-                            visualTransformation = VisualTransformation.None,
-                            interactionSource = timeInteraction,
-                            label = { Text("Max time") },
-                            trailingIcon = {
-                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = timeMenuOpen)
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(),
-                            container = {
-                                OutlinedTextFieldDefaults.ContainerBox(
-                                    enabled = true,
-                                    isError = false,
-                                    interactionSource = timeInteraction,
-                                    colors = OutlinedTextFieldDefaults.colors()
-                                )
-                            }
+                Box {
+                    FilterChip(
+                        selected = timeActive,
+                        onClick = { timeMenuOpen = true },
+                        label = {
+                            Icon(
+                                imageVector = Icons.Default.Timer,
+                                contentDescription = "Filter by max time",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                            selectedLabelColor = MaterialTheme.colorScheme.primary,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.primary
                         )
-                    }
-                    ExposedDropdownMenu(
+                    )
+                    DropdownMenu(
                         expanded = timeMenuOpen,
                         onDismissRequest = { timeMenuOpen = false }
                     ) {
@@ -633,45 +601,6 @@ fun RecipeListScreen(
                         }
                     }
                 }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val titleSearchActive = titleSearch.isNotBlank()
-                val filtersActive = favouritesOnly ||
-                    titleSearchActive ||
-                    selectedTags.isNotEmpty() ||
-                    selectedGroupIds.isNotEmpty() ||
-                    selectedSource != null ||
-                    maxMinutes != null ||
-                    selectedMethods.isNotEmpty()
-                FilterChip(
-                    selected = false,
-                    enabled = filtersActive,
-                    onClick = {
-                        favouritesOnly = false
-                        titleSearch = ""
-                        selectedTags = emptySet()
-                        selectedGroupIds = emptySet()
-                        focusedGroupId = null
-                        selectedSource = null
-                        maxMinutes = null
-                        selectedMethods = emptySet()
-                    },
-                    label = {
-                        Icon(
-                            imageVector = Icons.Default.Block,
-                            contentDescription = "Clear filters",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                )
                 FilterChip(
                     selected = favouritesOnly,
                     onClick = { favouritesOnly = !favouritesOnly },
@@ -810,6 +739,15 @@ fun RecipeListScreen(
                         }
                     }
                 }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 tagGroups.forEach { group ->
                     val groupSelected = selectedGroupIds.any {
                         it.equals(group.id, ignoreCase = true)
