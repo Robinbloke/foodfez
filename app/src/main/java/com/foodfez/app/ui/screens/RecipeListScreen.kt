@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -136,7 +137,9 @@ fun RecipeListScreen(
     var favouritesOnly by rememberSaveable { mutableStateOf(false) }
     var titleSearch by rememberSaveable { mutableStateOf("") }
     var searchDialogOpen by remember { mutableStateOf(false) }
-    var selectedSource by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedSources by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf(emptySet())
+    }
     var maxMinutes by rememberSaveable { mutableStateOf<Int?>(null) }
     var selectedMethods by rememberSaveable(stateSaver = StringSetSaver) {
         mutableStateOf(emptySet())
@@ -154,7 +157,7 @@ fun RecipeListScreen(
 
     LaunchedEffect(pendingSourceFilter) {
         val source = pendingSourceFilter ?: return@LaunchedEffect
-        selectedSource = source
+        selectedSources = setOf(source)
         onPendingSourceFilterConsumed()
     }
     var backupBusy by remember { mutableStateOf(false) }
@@ -200,7 +203,7 @@ fun RecipeListScreen(
         tagGroups,
         favouritesOnly,
         titleSearch,
-        selectedSource,
+        selectedSources,
         maxMinutes,
         selectedMethods,
         favouritesToTop,
@@ -214,8 +217,8 @@ fun RecipeListScreen(
             }
             val tagsOk = TagGroups.matchesFilters(effective, selectedTags, selectedGroups)
             val favOk = !favouritesOnly || recipe.favourite
-            val sourceOk = selectedSource == null ||
-                recipe.source.equals(selectedSource, ignoreCase = true)
+            val sourceOk = selectedSources.isEmpty() ||
+                selectedSources.any { recipe.source.equals(it, ignoreCase = true) }
             val timeOk = maxMinutes == null || run {
                 val minutes = TagUtils.recipeMinutes(effective)
                 minutes != null && minutes <= maxMinutes!!
@@ -478,7 +481,7 @@ fun RecipeListScreen(
             }
 
             val titleSearchActive = titleSearch.isNotBlank()
-            val sourceActive = selectedSource != null
+            val sourceActive = selectedSources.isNotEmpty()
             val timeActive = maxMinutes != null
             val filtersActive = favouritesOnly ||
                 titleSearchActive ||
@@ -504,7 +507,7 @@ fun RecipeListScreen(
                         selectedTags = emptySet()
                         selectedGroupIds = emptySet()
                         focusedGroupId = null
-                        selectedSource = null
+                        selectedSources = emptySet()
                         maxMinutes = null
                         selectedMethods = emptySet()
                     },
@@ -539,24 +542,85 @@ fun RecipeListScreen(
                         modifier = Modifier.width(sourceMenuWidth)
                     ) {
                         DropdownMenuItem(
-                            text = { Text("All") },
-                            onClick = {
-                                selectedSource = null
-                                sourceMenuOpen = false
-                            }
+                            text = {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text("Any", modifier = Modifier.weight(1f))
+                                    if (selectedSources.isEmpty()) {
+                                        Icon(
+                                            Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            },
+                            onClick = { selectedSources = emptySet() }
                         )
                         sourceOptions.forEach { source ->
+                            val selected = selectedSources.any {
+                                it.equals(source, ignoreCase = true)
+                            }
+                            val entry = repository.findSourceByName(source)
+                            val imageFile = entry?.let { repository.sourceImageFile(it) }
                             DropdownMenuItem(
                                 text = {
-                                    Text(
-                                        text = TitleDisplay.format(source, titleStyle),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        if (imageFile != null) {
+                                            AsyncImage(
+                                                model = imageFile,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.AutoMirrored.Filled.MenuBook,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = TitleDisplay.format(source, titleStyle),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (selected) {
+                                            Icon(
+                                                Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
                                 },
                                 onClick = {
-                                    selectedSource = source
-                                    sourceMenuOpen = false
+                                    selectedSources = if (selected) {
+                                        selectedSources.filterNot {
+                                            it.equals(source, ignoreCase = true)
+                                        }.toSet()
+                                    } else {
+                                        selectedSources + source
+                                    }
                                 }
                             )
                         }

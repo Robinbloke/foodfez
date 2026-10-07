@@ -40,6 +40,7 @@ About page credits the app icon to Happy toast with a link
 List filter row has a search icon for free-text recipe title search (with Clear; cleared by Clear filters)
 Overflow menu includes Manage sources; book icon removed from the list filter row
 Source and max-time filters are book and stopwatch icon chips like the other list filters
+Source filter allows multi-select; dropdown shows source icons and uses Any instead of All
 
 
 
