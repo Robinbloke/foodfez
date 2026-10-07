@@ -546,16 +546,8 @@ fun RecipeListScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                         },
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = sourceActive,
-                            borderColor = Color.Transparent,
-                            selectedBorderColor = Color.Transparent
-                        ),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color.Transparent,
                             selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                            labelColor = MaterialTheme.colorScheme.onSurface,
                             selectedLabelColor = MaterialTheme.colorScheme.primary,
                             selectedLeadingIconColor = MaterialTheme.colorScheme.primary
                         )
@@ -661,16 +653,8 @@ fun RecipeListScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                         },
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = timeActive,
-                            borderColor = Color.Transparent,
-                            selectedBorderColor = Color.Transparent
-                        ),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color.Transparent,
                             selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                            labelColor = MaterialTheme.colorScheme.onSurface,
                             selectedLabelColor = MaterialTheme.colorScheme.primary,
                             selectedLeadingIconColor = MaterialTheme.colorScheme.primary
                         )
