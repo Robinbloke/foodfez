@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -137,6 +138,8 @@ fun RecipeListScreen(
     }
     var focusedGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var favouritesOnly by rememberSaveable { mutableStateOf(false) }
+    var titleSearch by rememberSaveable { mutableStateOf("") }
+    var searchDialogOpen by remember { mutableStateOf(false) }
     var selectedSource by rememberSaveable { mutableStateOf<String?>(null) }
     var maxMinutes by rememberSaveable { mutableStateOf<Int?>(null) }
     var selectedMethods by rememberSaveable(stateSaver = StringSetSaver) {
@@ -200,11 +203,14 @@ fun RecipeListScreen(
         selectedGroupIds,
         tagGroups,
         favouritesOnly,
+        titleSearch,
         selectedSource,
         maxMinutes,
         selectedMethods,
-        favouritesToTop
+        favouritesToTop,
+        titleStyle
     ) {
+        val needle = titleSearch.trim()
         val matched = recipes.filter { recipe ->
             val effective = recipe.effectiveTags()
             val selectedGroups = tagGroups.filter { group ->
@@ -219,7 +225,10 @@ fun RecipeListScreen(
                 minutes != null && minutes <= maxMinutes!!
             }
             val methodOk = CookingMethods.recipeMatchesFilter(recipe, selectedMethods)
-            favOk && tagsOk && sourceOk && timeOk && methodOk
+            val titleOk = needle.isEmpty() ||
+                recipe.name.contains(needle, ignoreCase = true) ||
+                TitleDisplay.format(recipe.name, titleStyle).contains(needle, ignoreCase = true)
+            favOk && tagsOk && sourceOk && timeOk && methodOk && titleOk
         }
         if (favouritesToTop) {
             matched.sortedByDescending { it.favourite }
@@ -270,6 +279,14 @@ fun RecipeListScreen(
                             onClick = {
                                 menuOpen = false
                                 onManageTags()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Manage sources") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.MenuBook, null) },
+                            onClick = {
+                                menuOpen = false
+                                onSources()
                             }
                         )
                         DropdownMenuItem(
@@ -352,6 +369,34 @@ fun RecipeListScreen(
             }
         }
     ) { padding ->
+        if (searchDialogOpen) {
+            AlertDialog(
+                onDismissRequest = { searchDialogOpen = false },
+                title = { Text("Search titles") },
+                text = {
+                    OutlinedTextField(
+                        value = titleSearch,
+                        onValueChange = { titleSearch = it },
+                        label = { Text("Recipe title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { searchDialogOpen = false }) {
+                        Text("Done")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { titleSearch = "" },
+                        enabled = titleSearch.isNotEmpty()
+                    ) {
+                        Text("Clear")
+                    }
+                }
+            )
+        }
         if (addChooserOpen) {
             AlertDialog(
                 onDismissRequest = { addChooserOpen = false },
@@ -519,13 +564,6 @@ fun RecipeListScreen(
                         }
                     }
                 }
-                IconButton(onClick = onSources) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.MenuBook,
-                        contentDescription = "Manage sources",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
                 ExposedDropdownMenuBox(
                     expanded = timeMenuOpen,
                     onExpandedChange = { timeMenuOpen = it },
@@ -605,7 +643,9 @@ fun RecipeListScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val titleSearchActive = titleSearch.isNotBlank()
                 val filtersActive = favouritesOnly ||
+                    titleSearchActive ||
                     selectedTags.isNotEmpty() ||
                     selectedGroupIds.isNotEmpty() ||
                     selectedSource != null ||
@@ -616,6 +656,7 @@ fun RecipeListScreen(
                     enabled = filtersActive,
                     onClick = {
                         favouritesOnly = false
+                        titleSearch = ""
                         selectedTags = emptySet()
                         selectedGroupIds = emptySet()
                         focusedGroupId = null
@@ -649,6 +690,22 @@ fun RecipeListScreen(
                         selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                         selectedLabelColor = MaterialTheme.colorScheme.primary,
                         selectedLeadingIconColor = Color(0xFFC23B22)
+                    )
+                )
+                FilterChip(
+                    selected = titleSearchActive,
+                    onClick = { searchDialogOpen = true },
+                    label = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Search titles",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                        selectedLabelColor = MaterialTheme.colorScheme.primary,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.primary
                     )
                 )
                 Box {

@@ -30,15 +30,26 @@ Add Slow Cooker as a cooking method with its own icon
 Replace method filter Other with None (shopping-bag icon); list shows it when no method is set
 Remember list filters when opening a recipe and returning
 Recipe titles are taken from the top third of the page using OCR layout (size + position)
-Picture view of a recipe includes an edit cog like the text view
-Recipe title finder ignores the headnote/description under the dish name
 Options include picture rotation (No rotation / Always Portrait / Always Landscape); default Always Portrait
 Camera captures use an in-app confirm step with Rotate 90°, Retry, and OK
-Rename Add by source to Add by new source; rotate control is clearer under previews
+Rename Add by source to Add by new source
+
+0.90
+
+About page credits the app icon to Happy toast with a link
+List filter row has a search icon for free-text recipe title search (with Clear; cleared by Clear filters)
+Overflow menu includes Manage sources; book icon removed from the list filter row
 
 
 
 TODO
+
+Picture view of a recipe includes an edit cog like the text view
+Better help menus
+Ingrediants extraction and display
+Allow Copy of displayed full text
++Ingrediants to edit menu
+
 
 
 
