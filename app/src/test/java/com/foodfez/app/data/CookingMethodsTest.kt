@@ -60,6 +60,19 @@ class CookingMethodsTest {
     }
 
     @Test
+    fun matchesPressureCookerVariants() {
+        assertTrue(
+            CookingMethods.textMentionsMethod("Cook in a pressure cooker for 20 mins", "Pressure Cooker")
+        )
+        assertTrue(CookingMethods.textMentionsMethod("Use a pressure-cooker lid", "Pressure Cooker"))
+        assertTrue(CookingMethods.textMentionsMethod("Instant Pot on high", "Pressure Cooker"))
+        assertTrue(CookingMethods.isMethodTag("Pressure Cooker"))
+        assertTrue(CookingMethods.FILTER_MENU_OPTIONS.contains("Pressure Cooker"))
+        assertTrue(CookingMethods.EDIT_OPTIONS.contains("Pressure Cooker"))
+        assertEquals("Pressure Cooker", CookingMethods.canonicalMethod("instantpot"))
+    }
+
+    @Test
     fun noneMeansNoMethodTag() {
         val recipe = Recipe(
             id = "1",

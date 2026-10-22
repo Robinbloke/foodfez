@@ -22,6 +22,7 @@ object CookingMethods {
         "Grill",
         "Microwave",
         "Oven",
+        "Pressure Cooker",
         "Sauce pan",
         "Slow Cooker",
         "Steaming",
@@ -35,6 +36,7 @@ object CookingMethods {
         "Grill",
         "Microwave",
         "Oven",
+        "Pressure Cooker",
         "Sauce pan",
         "Slow Cooker",
         "Steaming"
@@ -52,6 +54,14 @@ object CookingMethods {
         "Grill" to listOf("grill", "grilled", "grilling"),
         "Microwave" to listOf("microwave", "microwaved", "microwaving"),
         "Oven" to listOf("oven", "ovens"),
+        "Pressure Cooker" to listOf(
+            "pressure cooker",
+            "pressure-cooker",
+            "pressurecooker",
+            "instant pot",
+            "instant-pot",
+            "instantpot"
+        ),
         "Sauce pan" to listOf("sauce pan", "sauce-pan", "saucepan"),
         "Slow Cooker" to listOf(
             "slow cooker", "slow-cooker", "slowcooker", "crock pot", "crock-pot", "crockpot"

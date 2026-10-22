@@ -42,7 +42,7 @@ Overflow menu includes Manage sources; book icon removed from the list filter ro
 Source and max-time filters are book and stopwatch icon chips like the other list filters
 Source filter allows multi-select; dropdown shows source icons and uses Any instead of All
 Source and max-time filter chips use outlined icons (chip surround kept)
-
+Add Pressure Cooker as a cooking method with its own icon
 
 
 TODO
@@ -51,6 +51,8 @@ Better help menus
 Ingrediants extraction and display
 Allow Copy of displayed full text
 +Ingrediants to edit menu
++On add: add time dropdown selection box
+
 
 
 

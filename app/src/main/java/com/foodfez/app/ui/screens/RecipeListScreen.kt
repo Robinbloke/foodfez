@@ -1080,6 +1080,7 @@ private fun methodFilterIconRes(method: String): Int {
         "grill", "grilling" -> R.drawable.method_grill
         "microwave" -> R.drawable.method_microwave
         "oven" -> R.drawable.method_oven
+        "pressurecooker", "instantpot" -> R.drawable.method_pressure_cooker
         "saucepan" -> R.drawable.method_saucepan
         "slowcooker", "crockpot" -> R.drawable.method_slow_cooker
         "steaming", "steam", "steamed" -> R.drawable.method_steaming
