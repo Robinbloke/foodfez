@@ -3,6 +3,7 @@ package com.foodfez.app.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Fixtures approximate ML Kit layout from recipes/ingrediants sample jpgs.
@@ -251,5 +252,130 @@ class IngredientsParserTest {
         """.trimIndent()
         val items = IngredientsParser.parsePlainText(text)
         assertEquals(4, items.size)
+    }
+
+    @Test
+    fun dropsPageNumberAndKeepsCornedBeefHashList() {
+        // Geordie Hash fullText pattern: leading page badge "36", then list.
+        // (Ann's Corned Beef Hash was not in the recoverable backup slice.)
+        val text = """
+            36
+            SERVES: 4
+            PREP: 10 MINS
+            COOK: 30 MINS
+            CALORIES: 498
+            700g (1lb Soz)
+            potatoes, finely
+            diced (no need
+            to peel)
+            1 large brown
+            onion, peeled
+            and finely sliced
+            2 cloves of garlic,
+            finely chopped
+            340g (12oz) corned
+            beef, diced
+            100g (3/oz) bacon
+            medallions, diced
+            125g (4%oz) black
+            pudding, diced
+            4 eggs
+            GEORDIE HASH
+            We're calling this Geordie Hash for two simple reasons
+        """.trimIndent()
+        val items = IngredientsParser.parsePlainText(text)
+        assertTrue(
+            "first items should not be page/meta garbage: $items",
+            items.none { it.matches(Regex("^\\d{1,4}$")) }
+        )
+        assertTrue(items.any { it.contains("potato", ignoreCase = true) })
+        assertTrue(items.any { it.contains("corned", ignoreCase = true) })
+        assertTrue(items.any { it.contains("egg", ignoreCase = true) })
+        assertEquals(
+            "unexpected lead-in: ${items.take(3)}",
+            true,
+            items.first().contains("potato", ignoreCase = true) ||
+                items.first().contains("700g", ignoreCase = true)
+        )
+    }
+
+    @Test
+    fun dropsOcrGarbageLeadInLikeDietBadgeAndJunk() {
+        // beef congee pattern: "130 DF" + "80: 602 ong" before real ingredients.
+        val text = """
+            PREP: 0MINS
+            COOK: 45 MINS
+            CALORIES: 458
+            130 DF
+            80: 602 ong
+            anice
+            400g (14oz) beef
+            rump steaks
+            1 tablespoon
+            cornflour
+            2 teaspoons rice
+            wine vinegar
+            2 tablespoons
+            soy sauce
+            BEEF CONGEE
+            Officially one of the meals
+        """.trimIndent()
+        val items = IngredientsParser.parsePlainText(text)
+        assertTrue(
+            "lead-in garbage still present: $items",
+            items.none {
+                it.contains("130 DF", ignoreCase = true) ||
+                    it.contains("602") ||
+                    it.contains("80:", ignoreCase = true)
+            }
+        )
+        assertTrue(items.first().contains("beef", ignoreCase = true))
+        assertTrue(items.any { it.contains("cornflour", ignoreCase = true) })
+    }
+
+    @Test
+    fun dropsAnnHashAndThiccChickenLeadInGarbage() {
+        val ann = File("/home/robin.langridge/mydev/FoodFez/tmp/inspect/2bdf3a50-e5e0-486d-beb4-6ec452d3a5c9.txt")
+            .takeIf { it.exists() }?.readText()
+            ?: """
+                SERUES
+                338 NAN
+                700g (1lb 9oz)
+                potatoes (we use
+                Maris Piper)
+                1 egg and a splash
+                of milk
+                2 large onions
+                1 x large tin of
+                reduced-fat
+                corned beef
+                ANN'S CORNED BEEF HASH
+            """.trimIndent()
+        val thicc = File("/home/robin.langridge/mydev/FoodFez/tmp/inspect/575e73e2-2b78-404f-81b7-0f8ae15ed9fb.txt")
+            .takeIf { it.exists() }?.readText()
+            ?: """
+                SERVES: 4
+                PREP: 6 MINS
+                0OOK:AHR
+                CALORIES: 434
+                15 cherry tomatoes,
+                halved
+                4 chicken breasts
+                70g (2oz) plain flour
+                THICC CHICKEN
+            """.trimIndent()
+
+        val annItems = IngredientsParser.parsePlainText(ann)
+        assertTrue("Ann garbage: $annItems", annItems.none { it.contains("NAN", ignoreCase = true) })
+        assertTrue("Ann garbage: $annItems", annItems.none { it.matches(Regex(".*\\b338\\b.*")) })
+        assertTrue(annItems.any { it.contains("potato", ignoreCase = true) })
+        assertTrue(annItems.any { it.contains("corned", ignoreCase = true) })
+
+        val thiccItems = IngredientsParser.parsePlainText(thicc)
+        assertTrue("Thicc garbage: $thiccItems", thiccItems.none { it.contains("0OOK", ignoreCase = true) })
+        assertTrue("Thicc garbage: $thiccItems", thiccItems.none { it.contains("AHR", ignoreCase = true) })
+        assertTrue(thiccItems.first().contains("tomato", ignoreCase = true) ||
+            thiccItems.first().contains("cherry", ignoreCase = true))
+        assertTrue(thiccItems.any { it.contains("chicken", ignoreCase = true) })
     }
 }

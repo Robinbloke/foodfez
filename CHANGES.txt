@@ -49,6 +49,7 @@ Add Pressure Cooker as a cooking method with its own icon
 IngredientsParser finds ingredient blocks from OCR layout (vertical lists, multi-line spacing, bullet dividers); fixtures cover recipes/ingrediants samples
 Opening a recipe shows the text details first (image via the top-bar toggle)
 Recipe details page: name, food icon, time/method, parsed ingredients list, then full text
+IngredientsParser ignores page/diet badges and OCR junk lead-ins (bare numbers, "130 DF", "80: …", "338 NAN", "0OOK:AHR")
 
 TODO
 
