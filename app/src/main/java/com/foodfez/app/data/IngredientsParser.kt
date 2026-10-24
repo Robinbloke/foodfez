@@ -77,7 +77,11 @@ object IngredientsParser {
             ")\\s*$"
     )
 
-    /** Soft starts without a leading digit (still an ingredient row). */
+    /**
+     * Soft starts without a leading digit (still an ingredient row).
+     * Includes OCR that drops the "1" before teaspoon/tablespoon, and
+     * unquantified garnish lines like "fresh basil leaves".
+     */
     private val softStart = Pattern.compile(
         "(?i)^\\s*(?:" +
             "juice\\s+of|" +
@@ -92,7 +96,15 @@ object IngredientsParser {
             "black\\s+pepper|" +
             "salt\\s+and\\s+pepper|" +
             "salt\\b|" +
-            "pepper\\b" +
+            "pepper\\b|" +
+            // OCR often loses the leading "1" on spoon measures
+            "teasp\\w*\\b|" +
+            "tablesp\\w*\\b|" +
+            "tbsp\\b|" +
+            "tsp\\b|" +
+            // Unquantified fresh herb / garnish lines (Thicc Chicken #11)
+            "fresh\\s+(?:basil|parsley|coriander|cilantro|mint|thyme|" +
+            "rosemary|dill|oregano|chives|herbs?|leaves)\\b" +
             ").*"
     )
 
@@ -384,7 +396,7 @@ object IngredientsParser {
                 }
                 if (instructionStart.matcher(text).matches()) continue
                 items += StringBuilder(text)
-            } else if (looksLikeWrapContinuation(text)) {
+            } else if (looksLikeWrapContinuation(text) || looksLikeIngredientStart(text)) {
                 items.last().append(' ').append(text)
             }
             // Skip prose / instructions that would glue onto an ingredient.
@@ -394,7 +406,7 @@ object IngredientsParser {
 
     private fun previousLooksIncomplete(text: String): Boolean {
         val t = text.trim().lowercase(Locale.ROOT)
-        if (t.endsWith(",") || t.endsWith("(") || t.endsWith("or") || t.endsWith("of")) {
+        if (t.endsWith("(") || t.endsWith("or") || t.endsWith("of")) {
             return true
         }
         if (t.endsWith("approx.") || t.endsWith("approx") || t.contains("(approx")) {
@@ -403,7 +415,14 @@ object IngredientsParser {
         // "3 tsp Parmesan (approx." style — open paren without close.
         val opens = t.count { it == '(' }
         val closes = t.count { it == ')' }
-        return opens > closes
+        if (opens > closes) return true
+        // Trailing comma only continues when this line itself was a quantity start
+        // ("1 tsp soy,") — not a food fragment like "garlic," before "4 cloves of".
+        if (t.endsWith(",")) {
+            val withoutComma = text.trim().trimEnd(',').trim()
+            return looksLikeIngredientStart(withoutComma)
+        }
+        return false
     }
 
     private fun looksLikeIngredientStart(text: String): Boolean {
@@ -462,7 +481,8 @@ object IngredientsParser {
 
         val metaWords = setOf(
             "df", "gf", "mins", "prep", "cook", "serves", "calories", "syns",
-            "ready", "protein", "approx", "level", "nan", "ook", "ahr"
+            "ready", "protein", "approx", "level", "nan", "ook", "ahr",
+            "teaspoon", "teaspoons", "tablespoon", "tablespoons", "tbsp", "tsp"
         )
         val content = words.filter { it !in metaWords }
         if (content.isEmpty()) return false

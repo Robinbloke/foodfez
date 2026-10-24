@@ -380,49 +380,57 @@ class IngredientsParserTest {
     }
 
     @Test
-    fun thiccChickenKeepsHerbsThroughParmesan() {
-        // Rescanned OCR often inserts odd short lines between yoghurt and the
-        // remaining spoon measures; the list must not stop at yoghurt.
+    fun thiccChickenYieldsTwelveIngredientsFromPageImageOcr() {
+        // Ground truth from recipes page image (12 left-column items).
+        // EasyOCR/ML Kit often drops the leading "1" before spoon measures and
+        // emits "fresh basil leaves" with no quantity — those must start items.
         val text = """
-            SERVES: 4
-            PREP: 6 MINS
-            0OOK:AHR
-            CALORIES: 434
             15 cherry tomatoes,
             halved
             4 chicken breasts
-            70g (2oz) plain flour
-            4 cloves of garlic,
+            70g (2Voz) plain flour
+            garlic,
+            4 cloves of
             crushed
-            150ml (5fl oz)
+            150ml (Sf1 0z)
             vegetable stock
-            150g (5/oz)
+            (SYz0z)
+            150g '
             natural yoghurt
-            DF
-            ·
-            220
-            1 teasp0on
-            tomato purée
-            1 tablespoon
+            teaspoon
+            puree
+            tomato
+            tablespoon
             mixed herbs
-            1 teaspoon dried
+            teaspoon dried
             chilli flakes
-            100g (3/oz) sun-dried
+            100g (30z) sun-dried
             tomatoes, drained
-            and chopped
+            and
+            chopped
             fresh basil leaves
             30g (1oz) Parmesan
             cheese, grated
-            THICC CHICKEN
-            Preheat the oven to 140°C
+            220
         """.trimIndent()
         val items = IngredientsParser.parsePlainText(text)
-        assertTrue("stopped early: $items", items.size >= 10)
+        assertEquals(
+            "expected 12 ingredients, got ${items.size}:\n" +
+                items.mapIndexed { i, s -> "  ${i + 1}. $s" }.joinToString("\n"),
+            12,
+            items.size
+        )
         assertTrue(items.any { it.contains("yoghurt", ignoreCase = true) })
         assertTrue(items.any { it.contains("herb", ignoreCase = true) })
-        assertTrue(items.any { it.contains("chilli", ignoreCase = true) })
+        assertTrue(items.any { it.contains("basil", ignoreCase = true) })
         assertTrue(items.any { it.contains("Parmesan", ignoreCase = true) })
-        assertTrue(items.any { it.contains("purée", ignoreCase = true) || it.contains("puree", ignoreCase = true) || it.contains("tomato", ignoreCase = true) })
+        assertTrue(
+            items.any {
+                it.contains("purée", ignoreCase = true) ||
+                    it.contains("puree", ignoreCase = true) ||
+                    it.contains("tomato", ignoreCase = true)
+            }
+        )
     }
 
     @Test
