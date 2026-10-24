@@ -48,7 +48,6 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,6 +56,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -68,6 +68,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -151,6 +152,8 @@ fun RecipeListScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var editingRecipe by remember { mutableStateOf<Recipe?>(null) }
     var rescanning by remember { mutableStateOf(false) }
+    var rescanDone by remember { mutableIntStateOf(0) }
+    var rescanTotal by remember { mutableIntStateOf(0) }
     var addChooserOpen by remember { mutableStateOf(false) }
     var pickSourceOpen by remember { mutableStateOf(false) }
     var scrollFavouriteId by remember { mutableStateOf<String?>(null) }
@@ -312,8 +315,13 @@ fun RecipeListScreen(
                                 menuOpen = false
                                 scope.launch {
                                     rescanning = true
+                                    rescanDone = 0
+                                    rescanTotal = recipes.size
                                     val count = runCatching {
-                                        repository.rescanAll(ocrService)
+                                        repository.rescanAll(ocrService) { done, total ->
+                                            rescanDone = done
+                                            rescanTotal = total
+                                        }
                                     }.getOrElse {
                                         Toast.makeText(
                                             context,
@@ -484,15 +492,29 @@ fun RecipeListScreen(
                 .padding(padding)
         ) {
             if (rescanning) {
-                Row(
+                val fraction = if (rescanTotal <= 0) {
+                    0f
+                } else {
+                    (rescanDone.toFloat() / rescanTotal.toFloat()).coerceIn(0f, 1f)
+                }
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                    Text("Rescanning recipes…")
+                    Text(
+                        text = if (rescanTotal > 0) {
+                            "Rescanning recipes… $rescanDone / $rescanTotal"
+                        } else {
+                            "Rescanning recipes…"
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 

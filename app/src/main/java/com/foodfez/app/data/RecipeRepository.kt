@@ -609,26 +609,38 @@ class RecipeRepository(private val context: Context) {
         return fileName
     }
 
-    suspend fun rescanAll(ocrService: OcrService): Int = withContext(Dispatchers.IO) {
+    /**
+     * Re-OCR every recipe image. [onProgress] is invoked on the main thread with
+     * (completed, total) after each recipe is attempted.
+     */
+    suspend fun rescanAll(
+        ocrService: OcrService,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }
+    ): Int = withContext(Dispatchers.IO) {
         val common = _commonTags.value
+        val recipes = _recipes.value
+        val total = recipes.size
+        withContext(Dispatchers.Main) { onProgress(0, total) }
         var updatedCount = 0
-        for (recipe in _recipes.value) {
+        recipes.forEachIndexed { index, recipe ->
             val image = imageFileFor(recipe)
-            if (!image.exists()) continue
-            runCatching {
-                val bitmap = android.graphics.BitmapFactory.decodeFile(image.absolutePath)
-                    ?: error("Could not decode ${image.name}")
-                val text = ocrService.extractText(bitmap)
-                val parsed = RecipeParser.parse(text, common, sourceHint = "")
-                val refreshed = recipe.copy(
-                    reference = parsed.reference.ifBlank { recipe.reference },
-                    fullText = parsed.fullText.ifBlank { recipe.fullText },
-                    tags = TagUtils.normalizeTags(parsed.tags),
-                    updatedAt = System.currentTimeMillis()
-                )
-                writeRecipe(refreshed)
-                updatedCount++
+            if (image.exists()) {
+                runCatching {
+                    val bitmap = android.graphics.BitmapFactory.decodeFile(image.absolutePath)
+                        ?: error("Could not decode ${image.name}")
+                    val text = ocrService.extractText(bitmap)
+                    val parsed = RecipeParser.parse(text, common, sourceHint = "")
+                    val refreshed = recipe.copy(
+                        reference = parsed.reference.ifBlank { recipe.reference },
+                        fullText = parsed.fullText.ifBlank { recipe.fullText },
+                        tags = TagUtils.normalizeTags(parsed.tags),
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    writeRecipe(refreshed)
+                    updatedCount++
+                }
             }
+            withContext(Dispatchers.Main) { onProgress(index + 1, total) }
         }
         reloadRecipes()
         updatedCount
