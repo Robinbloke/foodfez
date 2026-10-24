@@ -628,7 +628,14 @@ class RecipeRepository(private val context: Context) {
                 runCatching {
                     val bitmap = android.graphics.BitmapFactory.decodeFile(image.absolutePath)
                         ?: error("Could not decode ${image.name}")
-                    val text = ocrService.extractText(bitmap)
+                    // Prefer layout-aware reading order (left column then right) so
+                    // two-column cookbook pages keep a usable ingredients block.
+                    val ocrLines = ocrService.extractLines(bitmap)
+                    val text = if (ocrLines.isNotEmpty()) {
+                        OcrReadingOrder.toFullText(ocrLines)
+                    } else {
+                        ocrService.extractText(bitmap)
+                    }
                     val parsed = RecipeParser.parse(text, common, sourceHint = "")
                     val refreshed = recipe.copy(
                         reference = parsed.reference.ifBlank { recipe.reference },

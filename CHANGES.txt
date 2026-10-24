@@ -56,6 +56,7 @@ Recipe image zoom/pan is kept when switching to details and back
 Ingredients clustering no longer cuts lists mid-way (e.g. Thicc Chicken after yoghurt)
 Stray OCR middots no longer force the whole page through bullet splitting
 Thicc Chicken page OCR yields all 12 ingredients (bare teaspoon/tablespoon + fresh basil)
+Rescan rebuilds fullText from OCR layout (left column then right) for two-column pages
 
 TODO
 
