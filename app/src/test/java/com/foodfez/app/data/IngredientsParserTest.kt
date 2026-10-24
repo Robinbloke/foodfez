@@ -378,4 +378,43 @@ class IngredientsParserTest {
             thiccItems.first().contains("cherry", ignoreCase = true))
         assertTrue(thiccItems.any { it.contains("chicken", ignoreCase = true) })
     }
+
+    @Test
+    fun findsIngredientsWhenMethodAndIntroAppearFirst() {
+        // After rescan, ML Kit reading order often emits title/intro/method
+        // before the ingredients column — that used to yield an empty list.
+        val reordered = File("/home/robin.langridge/mydev/FoodFez/tmp/inspect/thicc_reordered.txt")
+            .takeIf { it.exists() }?.readText()
+            ?: """
+                THICC CHICKEN
+                It seems like Paul is determined in each of our books
+                Preheat the oven to 140°C fan/325°Flgas mark 3.
+                Place the cherry tomatoes in a small baking tray
+                Add the garlic and cook for 1 minute
+                SERVES: 4
+                PREP: 6 MINS
+                0OOK:AHR
+                CALORIES: 434
+                15 cherry tomatoes,
+                halved
+                4 chicken breasts
+                70g (2oz) plain flour
+                4 cloves of garlic,
+                crushed
+                150ml (5fl oz)
+                vegetable stock
+                30g (1oz) Parmesan
+                cheese, grated
+            """.trimIndent()
+
+        val items = IngredientsParser.parsePlainText(reordered)
+        assertTrue("expected ingredients, got: $items", items.size >= 4)
+        assertTrue(items.any { it.contains("tomato", ignoreCase = true) })
+        assertTrue(items.any { it.contains("chicken", ignoreCase = true) })
+        assertTrue(items.any { it.contains("flour", ignoreCase = true) })
+        assertTrue(
+            "method leaked in: $items",
+            items.none { it.contains("Preheat", ignoreCase = true) }
+        )
+    }
 }

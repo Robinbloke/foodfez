@@ -51,6 +51,7 @@ Opening a recipe shows the text details first (image via the top-bar toggle)
 Recipe details page: name, food icon, time/method, parsed ingredients list, then full text
 IngredientsParser ignores page/diet badges and OCR junk lead-ins (bare numbers, "130 DF", "80: …", "338 NAN", "0OOK:AHR")
 Rescan shows a progress bar with done/total count
+Ingredients list survives method/intro-first OCR order after rescan
 
 TODO
 

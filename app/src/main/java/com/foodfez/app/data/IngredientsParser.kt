@@ -216,8 +216,9 @@ object IngredientsParser {
 
         if (inColumn.isEmpty()) return emptyList()
 
-        // Drop trailing instruction paragraphs that leak into the column.
-        val trimmed = trimInstructionTail(inColumn)
+        // Prefer the densest quantity cluster so method/intro-first OCR order
+        // (common after rescan) does not wipe the ingredients list.
+        val trimmed = extractIngredientRegion(inColumn)
 
         // Split into blocks when a large vertical gap or section header appears.
         val blocks = splitBlocks(trimmed)
@@ -226,6 +227,57 @@ object IngredientsParser {
             items += groupBlockItems(block)
         }
         return items.map { cleanupItem(it) }.filter { it.isNotEmpty() && isPlausibleIngredient(it) }
+    }
+
+    /**
+     * Keep the densest run of quantity-start lines (plus short wrap lines),
+     * ignoring reading-order traps where intro/method appear first.
+     */
+    private fun extractIngredientRegion(lines: List<OcrLine>): List<OcrLine> {
+        val seedIdx = lines.indices.filter { looksLikeIngredientStart(lines[it].text) }
+        if (seedIdx.isEmpty()) return emptyList()
+
+        // Cluster seeds separated by large index gaps (prose / other column).
+        val clusters = mutableListOf<MutableList<Int>>()
+        var current = mutableListOf(seedIdx.first())
+        for (k in 1 until seedIdx.size) {
+            val gap = seedIdx[k] - seedIdx[k - 1]
+            if (gap > 6) {
+                clusters += current
+                current = mutableListOf()
+            }
+            current += seedIdx[k]
+        }
+        clusters += current
+
+        val best = clusters.maxBy { cluster ->
+            // Prefer more seeds; break ties toward earlier clusters (usually the list).
+            cluster.size * 1000 - (cluster.firstOrNull() ?: 0)
+        }
+
+        val start = best.first()
+        var end = best.last()
+        // Pull in wrap fragments immediately after the last quantity line.
+        for (j in (end + 1) until min(lines.size, end + 5)) {
+            val t = lines[j].text
+            if (looksLikeIngredientStart(t)) {
+                end = j
+                continue
+            }
+            if (instructionStart.matcher(t).matches()) break
+            if (sectionHeader.matcher(t).matches()) break
+            if (isNoiseLine(t)) break
+            if (looksLikeWrapContinuation(t)) {
+                end = j
+            } else {
+                break
+            }
+        }
+
+        return lines.subList(start, end + 1).filter { line ->
+            val t = line.text
+            looksLikeIngredientStart(t) || looksLikeWrapContinuation(t)
+        }
     }
 
     private fun splitBlocks(lines: List<OcrLine>): List<List<OcrLine>> {
@@ -266,8 +318,6 @@ object IngredientsParser {
             (b.topNorm - a.bottomNorm).coerceAtLeast(0f)
         }
         val tight = median(gaps.filter { it in 0.001f..0.05f }.ifEmpty { listOf(0.012f) })
-        // New item when gap is clearly larger than wrapped-line spacing.
-        val itemGap = max(tight * 1.55f, tight + 0.006f)
 
         val items = mutableListOf<StringBuilder>()
         for (i in block.indices) {
@@ -290,17 +340,19 @@ object IngredientsParser {
                 looksLikeIngredientStart(text) && tightJoin &&
                     (prevIncomplete || indented) -> false
                 looksLikeIngredientStart(text) -> true
-                else -> gap > itemGap
+                else -> false
             }
             if (startNew) {
                 if (seasoningOnly.matcher(text).matches()) {
                     // Skip bare salt/pepper rows (no pinch/tsp/handful).
                     continue
                 }
+                if (instructionStart.matcher(text).matches()) continue
                 items += StringBuilder(text)
-            } else {
+            } else if (looksLikeWrapContinuation(text)) {
                 items.last().append(' ').append(text)
             }
+            // Skip prose / instructions that would glue onto an ingredient.
         }
         return items.map { it.toString() }
     }
@@ -317,22 +369,6 @@ object IngredientsParser {
         val opens = t.count { it == '(' }
         val closes = t.count { it == ')' }
         return opens > closes
-    }
-
-    private fun trimInstructionTail(lines: List<OcrLine>): List<OcrLine> {
-        // Keep through the last ingredient-like line; drop prose after.
-        var lastKeep = -1
-        for (i in lines.indices) {
-            val t = lines[i].text
-            if (looksLikeIngredientStart(t) || looksLikeContinuation(t)) {
-                lastKeep = i
-            } else if (instructionStart.matcher(t).matches() && lastKeep >= 0) {
-                // Stop before instruction prose once we have ingredients.
-                break
-            }
-        }
-        if (lastKeep < 0) return lines
-        return lines.subList(0, lastKeep + 1)
     }
 
     private fun looksLikeIngredientStart(text: String): Boolean {
@@ -401,14 +437,22 @@ object IngredientsParser {
         }
     }
 
-    private fun looksLikeContinuation(text: String): Boolean {
+    /** True wrap of a previous ingredient line (not intro/method prose). */
+    private fun looksLikeWrapContinuation(text: String): Boolean {
         val t = text.trim()
         if (t.isEmpty() || looksLikeIngredientStart(t)) return false
         if (instructionStart.matcher(t).matches()) return false
         if (sectionHeader.matcher(t).matches()) return false
-        // Continuation fragments are usually lowercase / mid-sentence.
-        return t.length >= 2
+        if (isOcrMetaNoise(t)) return false
+        if (isNoiseLine(t)) return false
+        // Long title-case sentences are body copy, not wraps.
+        if (t.length > 48 && t[0].isUpperCase()) return false
+        // Wrap fragments: lowercase start, or short leftover ("halved", "crushed").
+        if (t[0].isLowerCase()) return true
+        return t.length <= 40 && !t.contains(". ")
     }
+
+    private fun looksLikeContinuation(text: String): Boolean = looksLikeWrapContinuation(text)
 
     private fun isNoiseLine(text: String): Boolean {
         val t = text.trim()
