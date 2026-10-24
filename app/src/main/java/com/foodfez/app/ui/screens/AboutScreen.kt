@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.foodfez.app.BuildConfig
 import com.foodfez.app.R
 import com.foodfez.app.data.AppInfo
 import com.foodfez.app.data.RecipeRepository
@@ -73,6 +74,11 @@ fun AboutScreen(
                 style = MaterialTheme.typography.bodyLarge
             )
             Text("Version ${AppInfo.VERSION}", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "Built ${BuildConfig.BUILD_TIME}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Text(
                 "Storage",
                 style = MaterialTheme.typography.titleSmall,

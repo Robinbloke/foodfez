@@ -8,6 +8,11 @@ data class Recipe(
     /** Page number only. */
     val reference: String = "",
     val fullText: String = "",
+    /**
+     * Ingredient lines from layout-aware OCR (left column). Preferred on the
+     * details screen when non-empty; otherwise [fullText] is parsed live.
+     */
+    val ingredients: List<String> = emptyList(),
     /** Tags detected from OCR / common-tag matching. Refreshed by rescan. */
     val tags: List<String> = emptyList(),
     /** User-added tags. Kept across rescans. */

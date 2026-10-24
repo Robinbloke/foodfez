@@ -22,9 +22,50 @@ object OcrReadingOrder {
 
         val columns = splitColumns(cleaned)
         return columns.joinToString("\n\n") { col ->
-            col.sortedWith(compareBy({ it.centerYNorm }, { it.centerXNorm }))
-                .joinToString("\n") { it.text }
+            orderColumn(col).joinToString("\n") { it.text }
         }
+    }
+
+    /** Leftmost column lines in reading order — usually the ingredients list. */
+    fun ingredientColumnLines(lines: List<OcrLine>): List<OcrLine> {
+        val cleaned = lines.mapNotNull { line ->
+            val t = line.text.replace('\u00a0', ' ').trim()
+            if (t.isEmpty()) null else line.copy(text = t)
+        }
+        if (cleaned.isEmpty()) return emptyList()
+        return orderColumn(splitColumns(cleaned).first())
+    }
+
+    /**
+     * Top-to-bottom, and left-to-right within a visually overlapping row.
+     * ML Kit often emits wrap fragments out of order (e.g. "garlic," before
+     * "4 cloves of" on the same baseline).
+     */
+    fun readingOrder(lines: List<OcrLine>): List<OcrLine> = orderColumn(lines)
+
+    private fun orderColumn(col: List<OcrLine>): List<OcrLine> {
+        if (col.isEmpty()) return col
+        val byTop = col.sortedWith(compareBy({ it.topNorm }, { it.centerXNorm }))
+        val rows = mutableListOf<MutableList<OcrLine>>()
+        for (line in byTop) {
+            val row = rows.lastOrNull()
+            if (row != null && overlapsRow(row, line)) {
+                row += line
+            } else {
+                rows += mutableListOf(line)
+            }
+        }
+        return rows.flatMap { row -> row.sortedBy { it.centerXNorm } }
+    }
+
+    private fun overlapsRow(row: List<OcrLine>, line: OcrLine): Boolean {
+        val rowTop = row.minOf { it.topNorm }
+        val rowBottom = row.maxOf { it.bottomNorm }
+        val overlap = minOf(rowBottom, line.bottomNorm) - maxOf(rowTop, line.topNorm)
+        if (overlap <= 0f) return false
+        val lineH = (line.bottomNorm - line.topNorm).coerceAtLeast(0.004f)
+        val rowH = row.map { (it.bottomNorm - it.topNorm).coerceAtLeast(0.004f) }.average().toFloat()
+        return overlap > minOf(lineH, rowH) * 0.35f
     }
 
     /**

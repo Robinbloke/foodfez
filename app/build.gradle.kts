@@ -1,3 +1,8 @@
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -17,6 +22,10 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
+        val buildTime = SimpleDateFormat("yyyy-MM-dd HH:mm z", Locale.UK).apply {
+            timeZone = TimeZone.getDefault()
+        }.format(Date())
+        buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
     }
 
     buildTypes {
@@ -40,6 +49,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     composeOptions {

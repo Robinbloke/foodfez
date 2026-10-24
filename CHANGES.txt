@@ -57,6 +57,8 @@ Ingredients clustering no longer cuts lists mid-way (e.g. Thicc Chicken after yo
 Stray OCR middots no longer force the whole page through bullet splitting
 Thicc Chicken page OCR yields all 12 ingredients (bare teaspoon/tablespoon + fresh basil)
 Rescan rebuilds fullText from OCR layout (left column then right) for two-column pages
+About page shows the APK build date/time
+Rescan stores a layout-parsed ingredients list; details prefers that over live fullText parse
 
 TODO
 

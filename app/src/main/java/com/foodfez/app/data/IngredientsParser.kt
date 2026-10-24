@@ -232,10 +232,11 @@ object IngredientsParser {
         val columnX = median(seeds.map { it.centerXNorm })
         val colTol = 0.22f
 
-        val inColumn = lines
-            .filter { abs(it.centerXNorm - columnX) <= colTol }
-            .filterNot { isNoiseLine(it.text) }
-            .sortedWith(compareBy({ it.centerYNorm }, { it.centerXNorm }))
+        val inColumn = OcrReadingOrder.readingOrder(
+            lines
+                .filter { abs(it.centerXNorm - columnX) <= colTol }
+                .filterNot { isNoiseLine(it.text) }
+        )
 
         if (inColumn.isEmpty()) return emptyList()
 
@@ -380,12 +381,12 @@ object IngredientsParser {
             val prev = block[i - 1]
             val gap = line.topNorm - prev.bottomNorm
             val tightJoin = gap <= tight * 1.25f
-            val indented = line.centerXNorm > prev.centerXNorm + 0.025f
             val prevIncomplete = previousLooksIncomplete(prev.text)
             val startNew = when {
-                // Wrapped measure continuing a parenthetical / "approx." line.
-                looksLikeIngredientStart(text) && tightJoin &&
-                    (prevIncomplete || indented) -> false
+                // Only glue a quantity onto the previous line when that line is
+                // clearly unfinished (open paren / "of" / "approx.") — not when
+                // the next row is merely a bit further right.
+                looksLikeIngredientStart(text) && tightJoin && prevIncomplete -> false
                 looksLikeIngredientStart(text) -> true
                 else -> false
             }

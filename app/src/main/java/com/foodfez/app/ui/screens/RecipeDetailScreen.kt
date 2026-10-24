@@ -296,6 +296,7 @@ fun RecipeDetailScreen(
                     recipeName = TitleDisplay.format(recipe.name, titleStyle),
                     tags = recipe.effectiveTags(),
                     recipeText = recipe.fullText,
+                    storedIngredients = recipe.ingredients,
                     onEdit = { viewMode = RecipeViewMode.Edit },
                     modifier = Modifier
                         .fillMaxSize()
@@ -525,11 +526,16 @@ private fun RecipeDetailsPane(
     recipeName: String,
     tags: List<String>,
     recipeText: String,
+    storedIngredients: List<String> = emptyList(),
     onEdit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val ingredients = remember(recipeText) {
-        IngredientsParser.parsePlainText(recipeText)
+    val ingredients = remember(recipeText, storedIngredients) {
+        if (storedIngredients.isNotEmpty()) {
+            storedIngredients
+        } else {
+            IngredientsParser.parsePlainText(recipeText)
+        }
     }
     val method = CookingMethods.methodFromTags(tags)
     val methodForIcon = method ?: CookingMethods.NONE

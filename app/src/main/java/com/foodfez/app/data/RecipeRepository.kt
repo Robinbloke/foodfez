@@ -336,9 +336,14 @@ class RecipeRepository(private val context: Context) {
 
     private fun Recipe.normalized(): Recipe {
         val migrated = migrateLegacyReference(this)
+        @Suppress("UNNECESSARY_SAFE_CALL", "USELESS_ELVIS")
+        val ingredientList = (migrated.ingredients ?: emptyList())
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
         return migrated.copy(
             source = migrated.source.trim(),
             reference = migrated.reference.trim(),
+            ingredients = ingredientList,
             tags = TagUtils.normalizeTags(migrated.tags),
             customTags = TagUtils.normalizeTags(migrated.customTags),
             excludedTags = TagUtils.normalizeTags(migrated.excludedTags)
@@ -628,8 +633,8 @@ class RecipeRepository(private val context: Context) {
                 runCatching {
                     val bitmap = android.graphics.BitmapFactory.decodeFile(image.absolutePath)
                         ?: error("Could not decode ${image.name}")
-                    // Prefer layout-aware reading order (left column then right) so
-                    // two-column cookbook pages keep a usable ingredients block.
+                    // Layout-aware OCR: column-ordered fullText + ingredients from
+                    // the left column (avoids interleaved wrap lines in the list).
                     val ocrLines = ocrService.extractLines(bitmap)
                     val text = if (ocrLines.isNotEmpty()) {
                         OcrReadingOrder.toFullText(ocrLines)
@@ -637,9 +642,11 @@ class RecipeRepository(private val context: Context) {
                         ocrService.extractText(bitmap)
                     }
                     val parsed = RecipeParser.parse(text, common, sourceHint = "")
+                    val ingredients = extractIngredientsForRescan(ocrLines, text)
                     val refreshed = recipe.copy(
                         reference = parsed.reference.ifBlank { recipe.reference },
                         fullText = parsed.fullText.ifBlank { recipe.fullText },
+                        ingredients = ingredients,
                         tags = TagUtils.normalizeTags(parsed.tags),
                         updatedAt = System.currentTimeMillis()
                     )
@@ -692,5 +699,25 @@ class RecipeRepository(private val context: Context) {
 
     private fun writeRecipe(recipe: Recipe) {
         File(recipesDir(), "${recipe.id}.json").writeText(gson.toJson(recipe.normalized()))
+    }
+
+    /**
+     * Prefer parsing the left OCR column with layout; fall back to plain fullText.
+     */
+    private fun extractIngredientsForRescan(ocrLines: List<OcrLine>, fullText: String): List<String> {
+        val fromPlain = IngredientsParser.parsePlainText(fullText)
+        if (ocrLines.isEmpty()) return fromPlain
+        val left = OcrReadingOrder.ingredientColumnLines(ocrLines)
+        val fromLayout = if (left.isNotEmpty()) {
+            IngredientsParser.parse(left)
+        } else {
+            emptyList()
+        }
+        return when {
+            fromLayout.size >= fromPlain.size && fromLayout.size >= 3 -> fromLayout
+            fromPlain.size >= fromLayout.size && fromPlain.isNotEmpty() -> fromPlain
+            fromLayout.isNotEmpty() -> fromLayout
+            else -> fromPlain
+        }
     }
 }

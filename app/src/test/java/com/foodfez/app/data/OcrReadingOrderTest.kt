@@ -70,4 +70,53 @@ class OcrReadingOrderTest {
         val text = OcrReadingOrder.toFullText(lines)
         assertEquals("1 onion\n2 eggs\nMix well", text)
     }
+
+    @Test
+    fun thiccChickenLayoutFixtureYieldsTwelveIngredients() {
+        val lines = loadThiccLayoutLines()
+        val left = OcrReadingOrder.ingredientColumnLines(lines)
+        assertTrue("left column should have ingredient lines, got ${left.size}", left.size >= 12)
+
+        val items = IngredientsParser.parse(left)
+        assertEquals(
+            "expected ~12 ingredients from left column, got ${items.size}:\n" +
+                items.mapIndexed { i, s -> "  ${i + 1}. $s" }.joinToString("\n"),
+            12,
+            items.size
+        )
+        assertTrue(items.any { it.contains("cherry", ignoreCase = true) })
+        assertTrue(items.any { it.contains("Parmesan", ignoreCase = true) })
+        assertTrue(items.any { it.contains("yoghurt", ignoreCase = true) })
+    }
+
+    private fun loadThiccLayoutLines(): List<OcrLine> {
+        val stream = javaClass.classLoader!!.getResourceAsStream("thicc_layout_lines.json")
+            ?: error("missing test resource thicc_layout_lines.json")
+        val json = stream.bufferedReader().use { it.readText() }
+        // Lightweight parse — avoid pulling Gson into unit tests.
+        val objects = Regex("""\{[^{}]+\}""").findAll(json).map { it.value }.toList()
+        return objects.map { obj ->
+            fun num(key: String): Float {
+                val m = Regex("\"$key\"\\s*:\\s*(-?[0-9.]+)").find(obj)
+                    ?: error("missing $key in $obj")
+                return m.groupValues[1].toFloat()
+            }
+            fun str(key: String): String {
+                val m = Regex("\"$key\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"").find(obj)
+                    ?: error("missing $key in $obj")
+                return m.groupValues[1]
+                    .replace("\\\"", "\"")
+                    .replace("\\n", "\n")
+            }
+            OcrLine(
+                text = str("text"),
+                height = num("height").toInt(),
+                width = num("width").toInt(),
+                centerXNorm = num("centerXNorm"),
+                centerYNorm = num("centerYNorm"),
+                topNorm = num("topNorm"),
+                bottomNorm = num("bottomNorm")
+            )
+        }
+    }
 }
