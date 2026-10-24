@@ -104,7 +104,7 @@ fun RecipeDetailScreen(
         return
     }
 
-    var viewMode by remember { mutableStateOf(RecipeViewMode.Image) }
+    var viewMode by remember { mutableStateOf(RecipeViewMode.Details) }
     var name by remember(recipe.id, recipe.updatedAt) { mutableStateOf(recipe.name) }
     var source by remember(recipe.id, recipe.updatedAt) { mutableStateOf(recipe.source) }
     var reference by remember(recipe.id, recipe.updatedAt) { mutableStateOf(recipe.reference) }

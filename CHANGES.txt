@@ -44,13 +44,18 @@ Source filter allows multi-select; dropdown shows source icons and uses Any inst
 Source and max-time filter chips use outlined icons (chip surround kept)
 Add Pressure Cooker as a cooking method with its own icon
 
+0.91
+
+IngredientsParser finds ingredient blocks from OCR layout (vertical lists, multi-line spacing, bullet dividers); fixtures cover recipes/ingrediants samples
+Opening a recipe shows the text details first (image via the top-bar toggle)
 
 TODO
 
 Better help menus
-Ingrediants extraction and display
+Ingredients display in UI
 Allow Copy of displayed full text
-+Ingrediants to edit menu
+Improve ingredients filter check to remove foods with "stock" after, so chicken stock != chicken
++Ingredients to edit menu
 +On add: add time dropdown selection box
 
 

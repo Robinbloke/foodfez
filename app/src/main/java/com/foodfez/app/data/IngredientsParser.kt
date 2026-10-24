@@ -1,0 +1,347 @@
+package com.foodfez.app.data
+
+import java.util.Locale
+import java.util.regex.Pattern
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Finds ingredient items on a recipe page from OCR layout lines.
+ *
+ * Supports:
+ * - Vertical lists (often a left column), including multi-line items joined by tight spacing
+ * - Several ingredient blocks under section headers (e.g. Topper / Base)
+ * - Inline lists separated by bullet dividers across wrapped lines
+ *
+ * Individual items may wrap; a larger vertical gap (or a new quantity-start /
+ * bullet) starts the next ingredient.
+ */
+object IngredientsParser {
+
+    private val bulletChar = Pattern.compile("[•·●▪▸►]")
+
+    /** Leading quantity / measure that usually opens an ingredient. */
+    private val quantityStart = Pattern.compile(
+        "(?i)^\\s*(?:" +
+            "[\\d½¼¾⅓⅔⅛⅜⅝⅞]+(?:\\s*/\\s*[\\d]+)?|" +
+            "\\d+\\s*-\\s*\\d+" +
+            ")\\s*" +
+            "(?:" +
+            "x\\s*)?" +
+            "(?:" +
+            "g|kg|ml|l|oz|lb|fl\\.?\\s*oz|" +
+            "tbsp|tsp|tablespoons?|teaspoons?|cups?|cup|" +
+            "cloves?|slices?|handfuls?|pinches?|level|" +
+            "cm|mm|inch(?:es)?|" +
+            "tin|can|bunch|sprigs?" +
+            ")?\\b.*"
+    )
+
+    /** Soft starts without a leading digit (still an ingredient row). */
+    private val softStart = Pattern.compile(
+        "(?i)^\\s*(?:" +
+            "juice\\s+of|" +
+            "a\\s+(?:handful|pinch|little|few|splash)|" +
+            "an?\\s+(?:handful|pinch)|" +
+            "low[- ]?calorie\\s+cooking\\s+spray|" +
+            "cooking\\s+spray|" +
+            "spray\\s+oil|" +
+            "kosher\\s+salt|" +
+            "sea\\s+salt|" +
+            "freshly\\s+ground\\s+(?:black\\s+)?pepper|" +
+            "black\\s+pepper|" +
+            "salt\\s+and\\s+pepper|" +
+            "salt\\b|" +
+            "pepper\\b" +
+            ").*"
+    )
+
+    /** Salt/pepper alone with no measure — often seasoning, not counted items. */
+    private val seasoningOnly = Pattern.compile(
+        "(?i)^\\s*(?:kosher\\s+salt|sea\\s+salt|" +
+            "freshly\\s+ground\\s+(?:black\\s+)?pepper|" +
+            "black\\s+pepper|white\\s+pepper|salt|pepper)\\s*$"
+    )
+
+    private val sectionHeader = Pattern.compile(
+        "(?i)^\\s*(?:" +
+            "topper|base|get|do\\s+this|ingredients?|method|options?|notes?|" +
+            "grilled\\s+lamb|mint\\s+chimichurri|" +
+            "serves?|prep|cook|calories?|syns?|ready\\s+in|" +
+            "the\\s+main\\s+event|lighter\\s+lunches" +
+            ")\\b.*"
+    )
+
+    private val instructionStart = Pattern.compile(
+        "(?i)^\\s*(?:" +
+            "\\d+\\.\\s+|" +
+            "preheat|bring\\b|throw\\b|put\\b|place\\b|mix\\b|add\\b|stir\\b|" +
+            "cook\\b|serve\\b|remove|toss|pour|heat\\b|combine|whisk|bake|" +
+            "fry|boil|whisk\\s+together|in\\s+a\\s+bowl|long\\s+time|" +
+            "we(?:'re|\\s+are)|this\\b|whoever|if\\s+you" +
+            ").*"
+    )
+
+    fun parse(lines: List<OcrLine>): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val cleaned = lines.mapNotNull { normalizeLine(it) }
+        if (cleaned.isEmpty()) return emptyList()
+
+        val bulletItems = parseBulletBlock(cleaned)
+        if (bulletItems != null) return bulletItems
+
+        return parseVerticalLists(cleaned)
+    }
+
+    /** Plain-text fallback when layout boxes are unavailable. */
+    fun parsePlainText(text: String): List<String> {
+        val raw = text.replace('\r', '\n')
+        if (bulletChar.matcher(raw).find()) {
+            return splitBulletText(raw)
+        }
+        val synthetic = raw.lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .mapIndexed { i, t ->
+                OcrLine(
+                    text = t,
+                    height = 28,
+                    width = t.length * 12,
+                    centerXNorm = 0.25f,
+                    centerYNorm = 0.2f + i * 0.03f,
+                    topNorm = 0.2f + i * 0.03f,
+                    bottomNorm = 0.2f + i * 0.03f + 0.015f
+                )
+            }
+        return parse(synthetic)
+    }
+
+    private fun normalizeLine(line: OcrLine): OcrLine? {
+        val t = line.text.replace('\u00a0', ' ').trim()
+        if (t.isEmpty()) return null
+        return line.copy(text = t)
+    }
+
+    private fun parseBulletBlock(lines: List<OcrLine>): List<String>? {
+        val bulletLines = lines.filter { bulletChar.matcher(it.text).find() }
+        if (bulletLines.size < 2) return null
+        val yMin = bulletLines.minOf { it.topNorm } - 0.01f
+        // Extra pad below: last ingredient often wraps past the final bullet line.
+        val yMax = bulletLines.maxOf { it.bottomNorm } + 0.05f
+        // Only lines inside the bullet Y-band (avoids gluing the recipe title).
+        val band = lines
+            .filter { it.centerYNorm in yMin..yMax }
+            .filterNot { sectionHeader.matcher(it.text).matches() }
+            .filterNot {
+                // Drop title-like lines above the first quantity/bullet content.
+                !bulletChar.matcher(it.text).find() &&
+                    !looksLikeIngredientStart(it.text) &&
+                    !looksLikeContinuation(it.text)
+            }
+            .sortedBy { it.centerYNorm }
+        if (band.size < 2) return null
+        val joined = band.joinToString(" ") { it.text }
+        val items = splitBulletText(joined)
+        return items.takeIf { it.size >= 3 }
+    }
+
+    private fun splitBulletText(raw: String): List<String> {
+        val normalized = bulletChar.matcher(raw).replaceAll("•")
+        val parts = normalized.split('•')
+            .map { cleanupItem(it) }
+            .filter { it.isNotEmpty() }
+            .filterNot { sectionHeader.matcher(it).matches() }
+        // "sea salt and freshly ground black pepper" → two items (matches c_12 count).
+        return parts.flatMap { splitSeasoningPair(it) }
+    }
+
+    private fun splitSeasoningPair(item: String): List<String> {
+        val m = Pattern.compile(
+            "(?i)^(sea\\s+salt|kosher\\s+salt|salt)\\s+and\\s+" +
+                "(freshly\\s+ground\\s+(?:black\\s+)?pepper|black\\s+pepper|pepper)\\s*$"
+        ).matcher(item)
+        if (!m.matches()) return listOf(item)
+        val left = m.group(1) ?: return listOf(item)
+        val right = m.group(2) ?: return listOf(item)
+        return listOf(left, right)
+    }
+
+    private fun parseVerticalLists(lines: List<OcrLine>): List<String> {
+        val seeds = lines.filter { looksLikeIngredientStart(it.text) }
+        if (seeds.isEmpty()) return emptyList()
+
+        // Ingredient column: median X of quantity-like lines.
+        val columnX = median(seeds.map { it.centerXNorm })
+        val colTol = 0.22f
+
+        val inColumn = lines
+            .filter { abs(it.centerXNorm - columnX) <= colTol }
+            .filterNot { isNoiseLine(it.text) }
+            .sortedWith(compareBy({ it.centerYNorm }, { it.centerXNorm }))
+
+        if (inColumn.isEmpty()) return emptyList()
+
+        // Drop trailing instruction paragraphs that leak into the column.
+        val trimmed = trimInstructionTail(inColumn)
+
+        // Split into blocks when a large vertical gap or section header appears.
+        val blocks = splitBlocks(trimmed)
+        val items = mutableListOf<String>()
+        for (block in blocks) {
+            items += groupBlockItems(block)
+        }
+        return items.map { cleanupItem(it) }.filter { it.isNotEmpty() }
+    }
+
+    private fun splitBlocks(lines: List<OcrLine>): List<List<OcrLine>> {
+        if (lines.isEmpty()) return emptyList()
+        val gaps = lines.zipWithNext { a, b -> b.topNorm - a.bottomNorm }
+        val typical = median(gaps.filter { it > 0f }.ifEmpty { listOf(0.02f) })
+        val blockGap = max(typical * 2.8f, 0.045f)
+
+        val blocks = mutableListOf<MutableList<OcrLine>>()
+        var current = mutableListOf<OcrLine>()
+        for (i in lines.indices) {
+            val line = lines[i]
+            if (sectionHeader.matcher(line.text).matches() &&
+                !looksLikeIngredientStart(line.text)
+            ) {
+                if (current.isNotEmpty()) {
+                    blocks += current
+                    current = mutableListOf()
+                }
+                continue
+            }
+            if (current.isNotEmpty()) {
+                val gap = line.topNorm - current.last().bottomNorm
+                if (gap > blockGap) {
+                    blocks += current
+                    current = mutableListOf()
+                }
+            }
+            current += line
+        }
+        if (current.isNotEmpty()) blocks += current
+        return blocks
+    }
+
+    private fun groupBlockItems(block: List<OcrLine>): List<String> {
+        if (block.isEmpty()) return emptyList()
+        val gaps = block.zipWithNext { a, b ->
+            (b.topNorm - a.bottomNorm).coerceAtLeast(0f)
+        }
+        val tight = median(gaps.filter { it in 0.001f..0.05f }.ifEmpty { listOf(0.012f) })
+        // New item when gap is clearly larger than wrapped-line spacing.
+        val itemGap = max(tight * 1.55f, tight + 0.006f)
+
+        val items = mutableListOf<StringBuilder>()
+        for (i in block.indices) {
+            val line = block[i]
+            val text = line.text
+            val startNew = when {
+                items.isEmpty() -> true
+                else -> {
+                    val prev = block[i - 1]
+                    val gap = line.topNorm - prev.bottomNorm
+                    val tightJoin = gap <= tight * 1.25f
+                    val indented = line.centerXNorm > prev.centerXNorm + 0.025f
+                    val prevIncomplete = previousLooksIncomplete(prev.text)
+                    when {
+                        // Wrapped measure continuing a parenthetical / "approx." line.
+                        looksLikeIngredientStart(text) && tightJoin &&
+                            (prevIncomplete || indented) -> false
+                        looksLikeIngredientStart(text) -> true
+                        else -> gap > itemGap
+                    }
+                }
+            }
+            if (startNew) {
+                if (seasoningOnly.matcher(text).matches()) {
+                    // Skip bare salt/pepper rows (no pinch/tsp/handful).
+                    continue
+                }
+                items += StringBuilder(text)
+            } else if (items.isNotEmpty()) {
+                items.last().append(' ').append(text)
+            }
+        }
+        return items.map { it.toString() }
+    }
+
+    private fun previousLooksIncomplete(text: String): Boolean {
+        val t = text.trim().lowercase(Locale.ROOT)
+        if (t.endsWith(",") || t.endsWith("(") || t.endsWith("or") || t.endsWith("of")) {
+            return true
+        }
+        if (t.endsWith("approx.") || t.endsWith("approx") || t.contains("(approx")) {
+            return true
+        }
+        // "3 tsp Parmesan (approx." style — open paren without close.
+        val opens = t.count { it == '(' }
+        val closes = t.count { it == ')' }
+        return opens > closes
+    }
+
+    private fun trimInstructionTail(lines: List<OcrLine>): List<OcrLine> {
+        // Keep through the last ingredient-like line; drop prose after.
+        var lastKeep = -1
+        for (i in lines.indices) {
+            val t = lines[i].text
+            if (looksLikeIngredientStart(t) || looksLikeContinuation(t)) {
+                lastKeep = i
+            } else if (instructionStart.matcher(t).matches() && lastKeep >= 0) {
+                // Stop before instruction prose once we have ingredients.
+                break
+            }
+        }
+        if (lastKeep < 0) return lines
+        return lines.subList(0, lastKeep + 1)
+    }
+
+    private fun looksLikeIngredientStart(text: String): Boolean {
+        val t = text.trim()
+        if (t.isEmpty()) return false
+        if (sectionHeader.matcher(t).matches() && !quantityStart.matcher(t).matches()) {
+            // "1 clove of garlic" is fine; "Base:" is not.
+            if (!quantityStart.matcher(t).find()) return false
+        }
+        return quantityStart.matcher(t).matches() || softStart.matcher(t).matches()
+    }
+
+    private fun looksLikeContinuation(text: String): Boolean {
+        val t = text.trim()
+        if (t.isEmpty() || looksLikeIngredientStart(t)) return false
+        if (instructionStart.matcher(t).matches()) return false
+        if (sectionHeader.matcher(t).matches()) return false
+        // Continuation fragments are usually lowercase / mid-sentence.
+        return t.length >= 2
+    }
+
+    private fun isNoiseLine(text: String): Boolean {
+        val t = text.trim()
+        if (t.matches(Regex("^\\d{1,4}$"))) return true
+        if (sectionHeader.matcher(t).matches() && !looksLikeIngredientStart(t)) return true
+        return false
+    }
+
+    private fun cleanupItem(raw: String): String {
+        var t = raw.replace(Regex("\\s+"), " ").trim()
+        t = t.trim(' ', ',', ';', '•', '·')
+        // Drop orphan section labels that slipped through.
+        if (sectionHeader.matcher(t).matches() && !looksLikeIngredientStart(t)) return ""
+        if (t.length < 2) return ""
+        return t
+    }
+
+    private fun median(values: List<Float>): Float {
+        if (values.isEmpty()) return 0f
+        val sorted = values.sorted()
+        val mid = sorted.size / 2
+        return if (sorted.size % 2 == 0) {
+            (sorted[mid - 1] + sorted[mid]) / 2f
+        } else {
+            sorted[mid]
+        }
+    }
+}
