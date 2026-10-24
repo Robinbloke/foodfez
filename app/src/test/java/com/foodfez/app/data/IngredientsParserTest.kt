@@ -380,6 +380,52 @@ class IngredientsParserTest {
     }
 
     @Test
+    fun thiccChickenKeepsHerbsThroughParmesan() {
+        // Rescanned OCR often inserts odd short lines between yoghurt and the
+        // remaining spoon measures; the list must not stop at yoghurt.
+        val text = """
+            SERVES: 4
+            PREP: 6 MINS
+            0OOK:AHR
+            CALORIES: 434
+            15 cherry tomatoes,
+            halved
+            4 chicken breasts
+            70g (2oz) plain flour
+            4 cloves of garlic,
+            crushed
+            150ml (5fl oz)
+            vegetable stock
+            150g (5/oz)
+            natural yoghurt
+            DF
+            ·
+            220
+            1 teasp0on
+            tomato purée
+            1 tablespoon
+            mixed herbs
+            1 teaspoon dried
+            chilli flakes
+            100g (3/oz) sun-dried
+            tomatoes, drained
+            and chopped
+            fresh basil leaves
+            30g (1oz) Parmesan
+            cheese, grated
+            THICC CHICKEN
+            Preheat the oven to 140°C
+        """.trimIndent()
+        val items = IngredientsParser.parsePlainText(text)
+        assertTrue("stopped early: $items", items.size >= 10)
+        assertTrue(items.any { it.contains("yoghurt", ignoreCase = true) })
+        assertTrue(items.any { it.contains("herb", ignoreCase = true) })
+        assertTrue(items.any { it.contains("chilli", ignoreCase = true) })
+        assertTrue(items.any { it.contains("Parmesan", ignoreCase = true) })
+        assertTrue(items.any { it.contains("purée", ignoreCase = true) || it.contains("puree", ignoreCase = true) || it.contains("tomato", ignoreCase = true) })
+    }
+
+    @Test
     fun findsIngredientsWhenMethodAndIntroAppearFirst() {
         // After rescan, ML Kit reading order often emits title/intro/method
         // before the ingredients column — that used to yield an empty list.

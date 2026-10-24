@@ -23,11 +23,17 @@ object IngredientsParser {
 
     private val measureUnit = (
         "g|kg|ml|l|oz|lb|fl\\.?\\s*oz|" +
-            "tbsp|tsp|tablespoons?|teaspoons?|cups?|cup|" +
+            // teasp0on / tablesp00n style OCR mangling of teaspoon/tablespoon
+            "tbsp|tsp|tablesp\\w*|teasp\\w*|cups?|cup|" +
             "cloves?|slices?|handfuls?|pinches?|level|" +
             "cm|mm|inch(?:es)?|" +
             "tin|can|bunch|sprigs?"
         )
+
+    /** Method timings that look like quantities, e.g. "4-5 minutes". */
+    private val timeRangeSeed = Pattern.compile(
+        "(?i)^\\s*\\d+\\s*-\\s*\\d+\\s*(?:minutes?|mins?|hours?|hrs?|seconds?|secs?)\\b.*"
+    )
 
     /**
      * Leading quantity / measure that usually opens an ingredient.
@@ -130,8 +136,10 @@ object IngredientsParser {
     /** Plain-text fallback when layout boxes are unavailable. */
     fun parsePlainText(text: String): List<String> {
         val raw = text.replace('\r', '\n')
-        if (bulletChar.matcher(raw).find()) {
-            return splitBulletText(raw)
+        // Inline "a • b • c" lists (no line breaks between bullets).
+        if (bulletChar.matcher(raw).find() && !raw.contains('\n')) {
+            val inline = splitBulletText(raw)
+            if (inline.size >= 3) return inline
         }
         val synthetic = raw.lines()
             .map { it.trim() }
@@ -147,6 +155,9 @@ object IngredientsParser {
                     bottomNorm = 0.2f + i * 0.03f + 0.015f
                 )
             }
+        // Multi-line text goes through layout parse (bullet block only when
+        // enough bullet lines exist). A stray OCR middot must not flatten the
+        // whole page into one bullet split.
         return parse(synthetic)
     }
 
@@ -232,21 +243,38 @@ object IngredientsParser {
     /**
      * Keep the densest run of quantity-start lines (plus short wrap lines),
      * ignoring reading-order traps where intro/method appear first.
+     *
+     * Clusters split only on real breaks (instructions / prose), not on a
+     * modest run of wrap lines — otherwise lists like Thicc Chicken get cut
+     * in half after "natural yoghurt".
      */
     private fun extractIngredientRegion(lines: List<OcrLine>): List<OcrLine> {
+        fun _shouldSplitClusters(fromSeed: Int, toSeed: Int): Boolean {
+            if (toSeed <= fromSeed + 1) return false
+            val between = lines.subList(fromSeed + 1, toSeed)
+            if (between.any { instructionStart.matcher(it.text).matches() }) return true
+            if (between.any { _isLikelyProseBreak(it.text) }) return true
+            val nonBridge = between.count {
+                !looksLikeWrapContinuation(it.text) && !isNoiseLine(it.text)
+            }
+            // Allow several wrap/noise lines between quantity rows; only split
+            // when there is a chunk of unrelated text.
+            return nonBridge >= 3 && (toSeed - fromSeed) > 10
+        }
+
         val seedIdx = lines.indices.filter { looksLikeIngredientStart(lines[it].text) }
         if (seedIdx.isEmpty()) return emptyList()
 
-        // Cluster seeds separated by large index gaps (prose / other column).
         val clusters = mutableListOf<MutableList<Int>>()
         var current = mutableListOf(seedIdx.first())
         for (k in 1 until seedIdx.size) {
-            val gap = seedIdx[k] - seedIdx[k - 1]
-            if (gap > 6) {
+            val from = seedIdx[k - 1]
+            val to = seedIdx[k]
+            if (_shouldSplitClusters(from, to)) {
                 clusters += current
                 current = mutableListOf()
             }
-            current += seedIdx[k]
+            current += to
         }
         clusters += current
 
@@ -278,6 +306,13 @@ object IngredientsParser {
             val t = line.text
             looksLikeIngredientStart(t) || looksLikeWrapContinuation(t)
         }
+    }
+
+    private fun _isLikelyProseBreak(text: String): Boolean {
+        val t = text.trim()
+        if (t.length > 48 && t[0].isUpperCase() && t.contains(' ')) return true
+        if (!t.any { it.isLowerCase() } && t.length > 12) return true
+        return false
     }
 
     private fun splitBlocks(lines: List<OcrLine>): List<List<OcrLine>> {
@@ -375,6 +410,7 @@ object IngredientsParser {
         val t = text.trim()
         if (t.isEmpty()) return false
         if (isOcrMetaNoise(t)) return false
+        if (timeRangeSeed.matcher(t).matches()) return false
         if (sectionHeader.matcher(t).matches() && !quantityStart.matcher(t).matches()) {
             // "1 clove of garlic" is fine; "Base:" is not.
             if (!quantityStart.matcher(t).find()) return false

@@ -52,6 +52,9 @@ Recipe details page: name, food icon, time/method, parsed ingredients list, then
 IngredientsParser ignores page/diet badges and OCR junk lead-ins (bare numbers, "130 DF", "80: …", "338 NAN", "0OOK:AHR")
 Rescan shows a progress bar with done/total count
 Ingredients list survives method/intro-first OCR order after rescan
+Recipe image zoom/pan is kept when switching to details and back
+Ingredients clustering no longer cuts lists mid-way (e.g. Thicc Chicken after yoghurt)
+Stray OCR middots no longer force the whole page through bullet splitting
 
 TODO
 

@@ -48,6 +48,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -113,6 +115,8 @@ fun RecipeDetailScreen(
     }
 
     var viewMode by remember { mutableStateOf(RecipeViewMode.Details) }
+    val imageScale = remember(recipe.id) { mutableFloatStateOf(1f) }
+    val imageOffset = remember(recipe.id) { mutableStateOf(Offset.Zero) }
     var name by remember(recipe.id, recipe.updatedAt) { mutableStateOf(recipe.name) }
     var source by remember(recipe.id, recipe.updatedAt) { mutableStateOf(recipe.source) }
     var reference by remember(recipe.id, recipe.updatedAt) { mutableStateOf(recipe.reference) }
@@ -268,6 +272,8 @@ fun RecipeDetailScreen(
                     ZoomableRecipeImage(
                         recipe = recipe,
                         imageFile = repository.imageFileFor(recipe),
+                        scale = imageScale,
+                        offset = imageOffset,
                         modifier = Modifier.fillMaxSize()
                     )
                     IconButton(
@@ -681,30 +687,29 @@ private fun cookingMethodIconRes(method: String): Int {
 private fun ZoomableRecipeImage(
     recipe: Recipe,
     imageFile: java.io.File,
+    scale: MutableFloatState,
+    offset: MutableState<Offset>,
     modifier: Modifier = Modifier
 ) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-
     Box(
         modifier = modifier
             .background(Color.Black)
             .pointerInput(Unit) {
                 detectTransformGestures { _, pan, zoom, _ ->
-                    val newScale = (scale * zoom).coerceIn(1f, 6f)
-                    scale = newScale
-                    offset = if (newScale == 1f) {
+                    val newScale = (scale.floatValue * zoom).coerceIn(1f, 6f)
+                    scale.floatValue = newScale
+                    offset.value = if (newScale == 1f) {
                         Offset.Zero
                     } else {
-                        offset + pan
+                        offset.value + pan
                     }
                 }
             }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onDoubleTap = {
-                        scale = 1f
-                        offset = Offset.Zero
+                        scale.floatValue = 1f
+                        offset.value = Offset.Zero
                     }
                 )
             },
@@ -717,10 +722,10 @@ private fun ZoomableRecipeImage(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer(
-                    scaleX = scale,
-                    scaleY = scale,
-                    translationX = offset.x,
-                    translationY = offset.y
+                    scaleX = scale.floatValue,
+                    scaleY = scale.floatValue,
+                    translationX = offset.value.x,
+                    translationY = offset.value.y
                 )
         )
         Text(
