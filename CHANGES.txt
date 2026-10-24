@@ -48,11 +48,11 @@ Add Pressure Cooker as a cooking method with its own icon
 
 IngredientsParser finds ingredient blocks from OCR layout (vertical lists, multi-line spacing, bullet dividers); fixtures cover recipes/ingrediants samples
 Opening a recipe shows the text details first (image via the top-bar toggle)
+Recipe details page: name, food icon, time/method, parsed ingredients list, then full text
 
 TODO
 
 Better help menus
-Ingredients display in UI
 Allow Copy of displayed full text
 Improve ingredients filter check to remove foods with "stock" after, so chicken stock != chicken
 +Ingredients to edit menu

@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -55,14 +56,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.foodfez.app.R
 import com.foodfez.app.data.CookingMethods
+import com.foodfez.app.data.IngredientsParser
 import com.foodfez.app.data.Recipe
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.TagUtils
@@ -279,7 +286,8 @@ fun RecipeDetailScreen(
             RecipeViewMode.Details -> {
                 RecipeDetailsPane(
                     foodIcon = detailsFoodIcon,
-                    recipeName = recipe.name,
+                    recipeName = TitleDisplay.format(recipe.name, titleStyle),
+                    tags = recipe.effectiveTags(),
                     recipeText = recipe.fullText,
                     onEdit = { viewMode = RecipeViewMode.Edit },
                     modifier = Modifier
@@ -508,14 +516,34 @@ fun RecipeDetailScreen(
 private fun RecipeDetailsPane(
     foodIcon: java.io.File,
     recipeName: String,
+    tags: List<String>,
     recipeText: String,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val ingredients = remember(recipeText) {
+        IngredientsParser.parsePlainText(recipeText)
+    }
+    val method = CookingMethods.methodFromTags(tags)
+    val methodForIcon = method ?: CookingMethods.NONE
+    val minutes = TagUtils.recipeMinutes(tags)
+    val timeLabel = minutes?.let { TagUtils.formatCookingTimeLabel(it) }
+
     Column(
-        modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Text(
+            text = recipeName.ifBlank { "Recipe" },
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
         if (foodIcon.exists()) {
             AsyncImage(
                 model = foodIcon,
@@ -542,11 +570,61 @@ private fun RecipeDetailsPane(
             }
         }
 
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Image(
+                painter = painterResource(cookingMethodIconRes(methodForIcon)),
+                contentDescription = CookingMethods.displayLabel(methodForIcon),
+                modifier = Modifier.size(28.dp),
+                colorFilter = ColorFilter.tint(
+                    MaterialTheme.colorScheme.secondary,
+                    blendMode = BlendMode.SrcIn
+                )
+            )
+            val metaParts = buildList {
+                if (timeLabel != null) add(timeLabel)
+                if (method != null) add(CookingMethods.displayLabel(method))
+            }
+            if (metaParts.isNotEmpty()) {
+                Text(
+                    text = metaParts.joinToString(" · "),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+        }
+
+        if (ingredients.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Ingredients",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                ingredients.forEach { item ->
+                    Text(
+                        text = "• $item",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
 
         Box(
             modifier = Modifier
-                .weight(1f)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .border(
@@ -564,10 +642,7 @@ private fun RecipeDetailsPane(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
                     MaterialTheme.colorScheme.onSurface
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                }
             )
         }
 
@@ -577,6 +652,22 @@ private fun RecipeDetailsPane(
         ) {
             Icon(Icons.Default.Settings, contentDescription = "Edit recipe")
         }
+    }
+}
+
+private fun cookingMethodIconRes(method: String): Int {
+    return when (CookingMethods.compact(method)) {
+        "airfryer" -> R.drawable.method_air_fryer
+        "fryingpan", "frypan" -> R.drawable.method_frying_pan
+        "grill", "grilling" -> R.drawable.method_grill
+        "microwave" -> R.drawable.method_microwave
+        "oven" -> R.drawable.method_oven
+        "pressurecooker", "instantpot" -> R.drawable.method_pressure_cooker
+        "saucepan" -> R.drawable.method_saucepan
+        "slowcooker", "crockpot" -> R.drawable.method_slow_cooker
+        "steaming", "steam", "steamed" -> R.drawable.method_steaming
+        "none", "other" -> R.drawable.method_none
+        else -> R.drawable.method_any
     }
 }
 
