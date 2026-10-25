@@ -60,6 +60,10 @@ Rescan rebuilds fullText from OCR layout (left column then right) for two-column
 About page shows the APK build date/time
 Rescan stores a layout-parsed ingredients list; details prefers that over live fullText parse
 
+0.92
+
+Shopping trolley on list rows (between edit and heart) marks recipes for shopping; cart in the top bar opens a collated ingredient tick list with remembered checks
+
 TODO
 
 Better help menus

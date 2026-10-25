@@ -28,6 +28,7 @@ import java.util.UUID
  *     config/sources.json
  *     config/options.json
  *     config/tag_groups.json
+ *     config/shopping.json
  */
 class RecipeRepository(private val context: Context) {
 
@@ -53,6 +54,9 @@ class RecipeRepository(private val context: Context) {
     private val _imageRotationMode = MutableStateFlow(ImageRotationMode.ALWAYS_PORTRAIT)
     val imageRotationMode: StateFlow<ImageRotationMode> = _imageRotationMode.asStateFlow()
 
+    private val _shoppingCheckedKeys = MutableStateFlow<Set<String>>(emptySet())
+    val shoppingCheckedKeys: StateFlow<Set<String>> = _shoppingCheckedKeys.asStateFlow()
+
     val rootDir: File by lazy { resolveRootDir() }
 
     private fun recipesDir(): File = File(rootDir, "recipes").also { it.mkdirs() }
@@ -63,6 +67,7 @@ class RecipeRepository(private val context: Context) {
     private fun tagGroupsFile(): File = File(configDir(), "tag_groups.json")
     private fun sourcesFile(): File = File(configDir(), "sources.json")
     private fun optionsFile(): File = File(configDir(), "options.json")
+    private fun shoppingFile(): File = File(configDir(), "shopping.json")
 
     fun initialize() {
         rootDir.mkdirs()
@@ -74,6 +79,7 @@ class RecipeRepository(private val context: Context) {
         loadTagGroups()
         loadSources()
         loadOptions()
+        loadShopping()
         reloadRecipes()
     }
 
@@ -583,6 +589,48 @@ class RecipeRepository(private val context: Context) {
         reloadRecipes()
     }
 
+    fun toggleShopping(recipeId: String) {
+        val recipe = getRecipe(recipeId) ?: return
+        writeRecipe(recipe.normalized().copy(shopping = !recipe.shopping))
+        reloadRecipes()
+    }
+
+    fun setShopping(recipeId: String, shopping: Boolean) {
+        val recipe = getRecipe(recipeId) ?: return
+        writeRecipe(recipe.normalized().copy(shopping = shopping))
+        reloadRecipes()
+    }
+
+    fun shoppingRecipes(): List<Recipe> = _recipes.value.filter { it.shopping }
+
+    fun setShoppingItemChecked(key: String, checked: Boolean) {
+        val next = if (checked) {
+            _shoppingCheckedKeys.value + key
+        } else {
+            _shoppingCheckedKeys.value - key
+        }
+        _shoppingCheckedKeys.value = next
+        persistShopping()
+    }
+
+    private fun loadShopping() {
+        val file = shoppingFile()
+        if (!file.exists()) {
+            _shoppingCheckedKeys.value = emptySet()
+            return
+        }
+        val config = runCatching {
+            gson.fromJson(file.readText(), ShoppingListConfig::class.java)
+        }.getOrNull()
+        _shoppingCheckedKeys.value = config?.checkedKeys.orEmpty().toSet()
+    }
+
+    private fun persistShopping() {
+        shoppingFile().writeText(
+            gson.toJson(ShoppingListConfig(checkedKeys = _shoppingCheckedKeys.value.sorted()))
+        )
+    }
+
     suspend fun setFoodPic(recipeId: String, uri: Uri): Recipe? = withContext(Dispatchers.IO) {
         val recipe = getRecipe(recipeId) ?: return@withContext null
         recipe.foodPicFileName?.let { old ->
@@ -693,6 +741,7 @@ class RecipeRepository(private val context: Context) {
             loadTagGroups()
             loadSources()
             loadOptions()
+            loadShopping()
             reloadRecipes()
         }
     )

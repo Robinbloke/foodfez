@@ -18,6 +18,7 @@ import com.foodfez.app.ui.screens.ManageTagsScreen
 import com.foodfez.app.ui.screens.OptionsScreen
 import com.foodfez.app.ui.screens.RecipeDetailScreen
 import com.foodfez.app.ui.screens.RecipeListScreen
+import com.foodfez.app.ui.screens.ShoppingListScreen
 import com.foodfez.app.ui.screens.SourcesScreen
 
 private const val FILTER_SOURCE_KEY = "filter_source"
@@ -31,6 +32,7 @@ object Routes {
     const val TAGS = "tags"
     const val SOURCES = "sources"
     const val OPTIONS = "options"
+    const val SHOPPING = "shopping"
     const val HELP = "help"
     const val ABOUT = "about"
 
@@ -62,6 +64,7 @@ fun FoodFezNavHost(
                 onManageTags = { navController.navigate(Routes.TAGS) },
                 onSources = { navController.navigate(Routes.SOURCES) },
                 onOptions = { navController.navigate(Routes.OPTIONS) },
+                onShopping = { navController.navigate(Routes.SHOPPING) },
                 onHelp = { navController.navigate(Routes.HELP) },
                 onAbout = { navController.navigate(Routes.ABOUT) },
                 pendingSourceFilter = pendingSourceFilter,
@@ -138,6 +141,12 @@ fun FoodFezNavHost(
         }
         composable(Routes.OPTIONS) {
             OptionsScreen(
+                repository = repository,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Routes.SHOPPING) {
+            ShoppingListScreen(
                 repository = repository,
                 onBack = { navController.popBackStack() }
             )

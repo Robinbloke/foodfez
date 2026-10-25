@@ -44,6 +44,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -115,6 +117,7 @@ fun RecipeListScreen(
     onManageTags: () -> Unit,
     onSources: () -> Unit,
     onOptions: () -> Unit,
+    onShopping: () -> Unit,
     onHelp: () -> Unit,
     onAbout: () -> Unit,
     pendingSourceFilter: String? = null,
@@ -284,6 +287,9 @@ fun RecipeListScreen(
                     actionIconContentColor = MaterialTheme.colorScheme.onPrimary
                 ),
                 actions = {
+                    IconButton(onClick = onShopping) {
+                        Icon(Icons.Default.ShoppingCart, contentDescription = "Shopping list")
+                    }
                     IconButton(onClick = onHelp) {
                         Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = "Help")
                     }
@@ -946,6 +952,9 @@ fun RecipeListScreen(
                                 if (favouritesToTop && favouriting) {
                                     scrollFavouriteId = recipe.id
                                 }
+                            },
+                            onToggleShopping = {
+                                repository.toggleShopping(recipe.id)
                             }
                         )
                     }
@@ -991,7 +1000,8 @@ private fun RecipeCard(
     titleStyle: TitleDisplayStyle,
     onClick: () -> Unit,
     onEdit: () -> Unit,
-    onToggleFavourite: () -> Unit
+    onToggleFavourite: () -> Unit,
+    onToggleShopping: () -> Unit
 ) {
     val tags = recipe.effectiveTags()
     val displayName = TitleDisplay.format(recipe.name, titleStyle)
@@ -1065,6 +1075,25 @@ private fun RecipeCard(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(onClick = onEdit) {
                     Icon(Icons.Default.Settings, contentDescription = "Edit title and tags")
+                }
+                IconButton(onClick = onToggleShopping) {
+                    Icon(
+                        imageVector = if (recipe.shopping) {
+                            Icons.Default.ShoppingCart
+                        } else {
+                            Icons.Outlined.ShoppingCart
+                        },
+                        contentDescription = if (recipe.shopping) {
+                            "Remove from shopping list"
+                        } else {
+                            "Add to shopping list"
+                        },
+                        tint = if (recipe.shopping) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                        }
+                    )
                 }
                 IconButton(onClick = onToggleFavourite) {
                     Icon(

@@ -23,9 +23,17 @@ data class Recipe(
     /** Optional picture of the finished dish for list thumbnails (`food-pic/`). */
     val foodPicFileName: String? = null,
     val favourite: Boolean = false,
+    /** When true, this recipe contributes ingredients to the shopping list. */
+    val shopping: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 ) {
+    /** Prefer stored layout ingredients; otherwise parse [fullText]. */
+    fun ingredientLines(): List<String> {
+        if (ingredients.isNotEmpty()) return ingredients
+        return IngredientsParser.parsePlainText(fullText)
+    }
+
     fun effectiveTags(): List<String> {
         val keptAuto = tags.filterNot { TagUtils.containsTag(excludedTags, it) }
         return TagUtils.withTimeTagsFirst(TagUtils.normalizeTags(keptAuto + customTags))
