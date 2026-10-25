@@ -66,6 +66,7 @@ Shopping trolley on list rows (between edit and heart) marks recipes for shoppin
 Shopping list rows are tighter; copy icon pastes the list as plain text (one item per line)
 Food tags are matched from the ingredients list only; "chicken stock" (and similar) does not count as that food
 List row edit / trolley / heart icons are more compact vertically
+Shopping list has a clear action (with confirm) that removes every marked recipe
 
 TODO
 

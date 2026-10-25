@@ -603,6 +603,21 @@ class RecipeRepository(private val context: Context) {
 
     fun shoppingRecipes(): List<Recipe> = _recipes.value.filter { it.shopping }
 
+    /** Unmark every recipe on the shopping list and clear tick state. */
+    fun clearShoppingList() {
+        var changed = false
+        for (recipe in _recipes.value) {
+            if (!recipe.shopping) continue
+            writeRecipe(recipe.normalized().copy(shopping = false))
+            changed = true
+        }
+        if (_shoppingCheckedKeys.value.isNotEmpty()) {
+            _shoppingCheckedKeys.value = emptySet()
+            persistShopping()
+        }
+        if (changed) reloadRecipes()
+    }
+
     fun setShoppingItemChecked(key: String, checked: Boolean) {
         val next = if (checked) {
             _shoppingCheckedKeys.value + key
