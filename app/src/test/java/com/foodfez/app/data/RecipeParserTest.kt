@@ -37,6 +37,35 @@ class RecipeParserTest {
     }
 
     @Test
+    fun tagsComeFromIngredientsNotMethodProse() {
+        val ocr = """
+            CHICKEN SURPRISE
+            150ml chicken stock
+            1 onion, chopped
+            Preheat and serve with leftover chicken from yesterday.
+            page 12
+        """.trimIndent()
+
+        val parsed = RecipeParser.parse(
+            ocrText = ocr,
+            commonTags = listOf("Chicken", "Beef", "Salmon", "Rice"),
+            ingredients = listOf("150ml chicken stock", "1 onion, chopped")
+        )
+
+        assertTrue("Chicken must not tag from stock alone: ${parsed.tags}", "Chicken" !in parsed.tags)
+    }
+
+    @Test
+    fun tagsChickenFromBreastNotStock() {
+        val parsed = RecipeParser.parse(
+            ocrText = "CHICKEN PIE\nmethod mentions chicken\npage 1",
+            commonTags = listOf("Chicken", "Beef"),
+            ingredients = listOf("150ml chicken stock", "4 chicken breasts")
+        )
+        assertTrue(parsed.tags.contains("Chicken"))
+    }
+
+    @Test
     fun prefersTitleWhenIngredientsAppearFirst() {
         val ocr = """
             SERVES: 4 PREP: 15 MINS COOK: 18 MINS

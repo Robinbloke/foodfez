@@ -30,11 +30,16 @@ object TagUtils {
         return tags.any { it.equals(tag, ignoreCase = true) }
     }
 
+    /**
+     * True when [tag] appears as a whole word in [text].
+     * Ignores matches that are immediately followed by "stock"
+     * (e.g. "chicken stock" does not count as Chicken).
+     */
     fun textContainsTag(text: String, tag: String): Boolean {
         val needle = tag.trim()
         if (needle.isEmpty()) return false
         return Regex(
-            """\b${Regex.escape(needle)}\b""",
+            """\b${Regex.escape(needle)}\b(?!\s+stock\b)""",
             RegexOption.IGNORE_CASE
         ).containsMatchIn(text)
     }

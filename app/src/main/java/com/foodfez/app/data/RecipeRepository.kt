@@ -459,10 +459,10 @@ class RecipeRepository(private val context: Context) {
 
         var changed = false
         for (recipe in recipes) {
+            val ingredientText = recipe.ingredientLines().joinToString("\n")
             val matchedNew = newlyAdded.filter { tag ->
                 !TagUtils.containsTag(recipe.excludedTags, tag) &&
-                    (TagUtils.textContainsTag(recipe.fullText, tag) ||
-                        TagUtils.textContainsTag(recipe.name, tag))
+                    TagUtils.textContainsTag(ingredientText, tag)
             }
             if (matchedNew.isEmpty()) continue
             val mergedAuto = TagUtils.normalizeTags(recipe.tags + matchedNew)
@@ -689,8 +689,13 @@ class RecipeRepository(private val context: Context) {
                     } else {
                         ocrService.extractText(bitmap)
                     }
-                    val parsed = RecipeParser.parse(text, common, sourceHint = "")
                     val ingredients = extractIngredientsForRescan(ocrLines, text)
+                    val parsed = RecipeParser.parse(
+                        text,
+                        common,
+                        sourceHint = "",
+                        ingredients = ingredients
+                    )
                     val refreshed = recipe.copy(
                         reference = parsed.reference.ifBlank { recipe.reference },
                         fullText = parsed.fullText.ifBlank { recipe.fullText },

@@ -30,6 +30,19 @@ class TagUtilsTest {
     }
 
     @Test
+    fun foodFollowedByStockDoesNotMatch() {
+        assertFalse(TagUtils.textContainsTag("150ml chicken stock", "chicken"))
+        assertFalse(TagUtils.textContainsTag("beef stock cubes", "beef"))
+        assertTrue(TagUtils.textContainsTag("4 chicken breasts", "chicken"))
+        assertTrue(
+            TagUtils.textContainsTag(
+                "150ml chicken stock\n4 chicken breasts",
+                "chicken"
+            )
+        )
+    }
+
+    @Test
     fun readsTimeTags() {
         assertEquals(60, TagUtils.minutesFromTag("60 Mins"))
         assertEquals(15, TagUtils.minutesFromTag("15 Mins"))

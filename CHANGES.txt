@@ -64,12 +64,13 @@ Rescan stores a layout-parsed ingredients list; details prefers that over live f
 
 Shopping trolley on list rows (between edit and heart) marks recipes for shopping; cart in the top bar opens a collated ingredient tick list with remembered checks
 Shopping list rows are tighter; copy icon pastes the list as plain text (one item per line)
+Food tags are matched from the ingredients list only; "chicken stock" (and similar) does not count as that food
+List row edit / trolley / heart icons are more compact vertically
 
 TODO
 
 Better help menus
 Allow Copy of displayed full text
-Improve ingredients filter check to remove foods with "stock" after, so chicken stock != chicken
 +Ingredients to edit menu
 +On add: add time dropdown selection box
 

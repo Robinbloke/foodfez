@@ -7,7 +7,8 @@ import java.util.regex.Pattern
  * - dish title via [RecipeTitleParser] (top-third layout when boxes available)
  * - trailing bare page number (or "| 109") -> reference (page number only)
  * - sourceHint -> source (book / blog / free text)
- * - ingredient tags from the common-tag list
+ * - ingredient tags from the common-tag list (matched against the ingredients
+ *   list only — not the method / intro prose)
  * - cook time snapped to cooking-time buckets (15/30 min then hours)
  */
 object RecipeParser {
@@ -24,7 +25,12 @@ object RecipeParser {
         "(?i)\\b(?:prep|cook|total)\\s*:?\\s*(\\d{1,3})\\s*(?:minutes?|mins?|m)?\\b"
     )
 
-    fun parse(ocrText: String, commonTags: List<String>, sourceHint: String = ""): ParsedRecipe {
+    fun parse(
+        ocrText: String,
+        commonTags: List<String>,
+        sourceHint: String = "",
+        ingredients: List<String> = emptyList()
+    ): ParsedRecipe {
         val lines = ocrText
             .lines()
             .map { it.trim() }
@@ -35,7 +41,10 @@ object RecipeParser {
         }
         val page = findPageNumber(lines).orEmpty()
         val timeTag = findTimeTag(ocrText)
-        val ingredientTags = findIngredientTags(ocrText, commonTags)
+        val ingredientLines = ingredients.ifEmpty {
+            IngredientsParser.parsePlainText(ocrText)
+        }
+        val ingredientTags = findIngredientTags(ingredientLines, commonTags)
         val tags = TagUtils.normalizeTags(ingredientTags + listOfNotNull(timeTag))
 
         return ParsedRecipe(
@@ -56,9 +65,13 @@ object RecipeParser {
         lines: List<OcrLine>,
         commonTags: List<String>,
         sourceHint: String = "",
-        pageNumberOverride: String? = null
+        pageNumberOverride: String? = null,
+        ingredients: List<String> = emptyList()
     ): ParsedRecipe {
-        val base = parse(ocrText, commonTags, sourceHint)
+        val layoutIngredients = ingredients.ifEmpty {
+            IngredientsParser.parse(lines)
+        }
+        val base = parse(ocrText, commonTags, sourceHint, ingredients = layoutIngredients)
         val layoutName = RecipeTitleParser.parse(lines).ifBlank { base.name }
         val page = pageNumberOverride?.takeIf { it.isNotBlank() }
             ?: PageNumberParser.parse(lines).ifBlank { base.reference }
@@ -112,8 +125,13 @@ object RecipeParser {
         return TagUtils.formatTimeTag(TagUtils.snapCookingMinutes(minutes))
     }
 
-    private fun findIngredientTags(text: String, commonTags: List<String>): List<String> {
-        return commonTags.filter { tag -> TagUtils.textContainsTag(text, tag) }
+    private fun findIngredientTags(
+        ingredientLines: List<String>,
+        commonTags: List<String>
+    ): List<String> {
+        if (ingredientLines.isEmpty()) return emptyList()
+        val haystack = ingredientLines.joinToString("\n")
+        return commonTags.filter { tag -> TagUtils.textContainsTag(haystack, tag) }
             .map { TagUtils.normalizeTag(it) }
     }
 

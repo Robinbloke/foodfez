@@ -1072,11 +1072,28 @@ private fun RecipeCard(
                     }
                 }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = onEdit) {
-                    Icon(Icons.Default.Settings, contentDescription = "Edit title and tags")
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clickable(onClick = onEdit),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Settings,
+                        contentDescription = "Edit title and tags",
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
-                IconButton(onClick = onToggleShopping) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clickable(onClick = onToggleShopping),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = if (recipe.shopping) {
                             Icons.Default.ShoppingCart
@@ -1092,10 +1109,16 @@ private fun RecipeCard(
                             MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                        }
+                        },
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-                IconButton(onClick = onToggleFavourite) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clickable(onClick = onToggleFavourite),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = if (recipe.favourite) {
                             Icons.Default.Favorite
@@ -1111,7 +1134,8 @@ private fun RecipeCard(
                             Color(0xFFC23B22)
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        },
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
