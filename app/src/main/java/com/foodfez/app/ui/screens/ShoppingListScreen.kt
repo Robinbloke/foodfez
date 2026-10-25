@@ -17,7 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ClearAll
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AlertDialog
@@ -121,7 +121,7 @@ fun ShoppingListScreen(
                         onClick = { confirmClear = true },
                         enabled = canClear
                     ) {
-                        Icon(Icons.Default.ClearAll, contentDescription = "Clear shopping list")
+                        Icon(Icons.Default.Cancel, contentDescription = "Clear shopping list")
                     }
                 }
             )
