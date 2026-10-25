@@ -1,5 +1,8 @@
 package com.foodfez.app.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,10 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,9 +34,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.foodfez.app.data.RecipeRepository
 import com.foodfez.app.data.ShoppingListCollator
 import com.foodfez.app.data.TitleDisplay
@@ -42,12 +49,24 @@ fun ShoppingListScreen(
     repository: RecipeRepository,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val recipes by repository.recipes.collectAsState()
     val checkedKeys by repository.shoppingCheckedKeys.collectAsState()
     val titleStyle by repository.titleDisplayStyle.collectAsState()
 
     val shoppingRecipes = remember(recipes) { recipes.filter { it.shopping } }
     val items = remember(shoppingRecipes) { ShoppingListCollator.collateRecipes(shoppingRecipes) }
+
+    fun copyListToClipboard() {
+        val text = items.joinToString("\n") { it.label }
+        if (text.isBlank()) {
+            Toast.makeText(context, "Nothing to copy", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val clipboard = ContextCompat.getSystemService(context, ClipboardManager::class.java)
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Shopping list", text))
+        Toast.makeText(context, "Shopping list copied", Toast.LENGTH_SHORT).show()
+    }
 
     Scaffold(
         topBar = {
@@ -56,6 +75,14 @@ fun ShoppingListScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = { copyListToClipboard() },
+                        enabled = items.isNotEmpty()
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy list")
                     }
                 }
             )
@@ -95,8 +122,7 @@ fun ShoppingListScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 item {
                     Text(
@@ -107,9 +133,9 @@ fun ShoppingListScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(bottom = 8.dp)
+                        modifier = Modifier.padding(bottom = 4.dp)
                     )
-                    HorizontalDivider()
+                    HorizontalDivider(modifier = Modifier.padding(bottom = 2.dp))
                 }
                 if (items.isEmpty()) {
                     item {
@@ -129,18 +155,19 @@ fun ShoppingListScreen(
                                 .clickable {
                                     repository.setShoppingItemChecked(item.key, !checked)
                                 }
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = 0.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
                                 checked = checked,
                                 onCheckedChange = {
                                     repository.setShoppingItemChecked(item.key, it)
-                                }
+                                },
+                                modifier = Modifier.size(32.dp)
                             )
                             Text(
                                 text = item.label,
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = MaterialTheme.typography.bodyMedium,
                                 textDecoration = if (checked) {
                                     TextDecoration.LineThrough
                                 } else {
@@ -151,6 +178,8 @@ fun ShoppingListScreen(
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
                                 },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
                         }

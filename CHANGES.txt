@@ -63,6 +63,7 @@ Rescan stores a layout-parsed ingredients list; details prefers that over live f
 0.92
 
 Shopping trolley on list rows (between edit and heart) marks recipes for shopping; cart in the top bar opens a collated ingredient tick list with remembered checks
+Shopping list rows are tighter; copy icon pastes the list as plain text (one item per line)
 
 TODO
 
