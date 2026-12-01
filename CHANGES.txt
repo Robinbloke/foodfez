@@ -39,8 +39,3 @@ Real screenshot help screens
 
 1.00
 About version tracks the build
-
-TODO
-Allow Copy of displayed full text
-+Ingredients to edit menu
-+On add: add time dropdown selection box
