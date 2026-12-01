@@ -40,27 +40,32 @@ fun HelpScreen(onBack: () -> Unit) {
         HelpSlide(
             R.drawable.help_slide_1,
             "Add a recipe",
-            "Tap + and pick a picture from Photos, Files, Camera, or paste from the clipboard."
+            "Tap + and choose Add recipe, Add by new source, or Add to existing source."
         ),
         HelpSlide(
             R.drawable.help_slide_2,
-            "Review what Food Fez found",
-            "OCR suggests a name, page number, and tags. Add an optional food picture for the list thumbnail, then save."
+            "Add pages from a source",
+            "For a book or blog, pick Choose picture, Camera, or paste from the clipboard for each recipe page, then Finish when done."
         ),
         HelpSlide(
             R.drawable.help_slide_3,
-            "Add by new source",
-            "Scan a book cover or blog title, confirm the source name, then add recipe pages (and food pics) in a loop — all tagged with that source."
+            "Review what Food Fez found",
+            "OCR fills in the name and page. Set the cooking method, add an optional food picture for the list thumbnail, then save."
         ),
         HelpSlide(
             R.drawable.help_slide_4,
-            "Find recipes fast",
-            "Filter by source, method, maximum time, favourites, and tag groups (e.g. Meat → Chicken). Tap ⊘ to clear filters. Open a recipe to pinch-zoom the page, or switch to details for the text and edit cog."
+            "Browse your recipes",
+            "The list shows each dish with source, time, and method. Use the cog to edit, the trolley for shopping, and the heart for favourites. The cart in the top bar opens your shopping list."
         ),
         HelpSlide(
             R.drawable.help_slide_5,
+            "Find recipes fast",
+            "Filter by source, time, favourites, search, method, and tag groups (e.g. Meat → Beef). Tap ⊘ to clear filters."
+        ),
+        HelpSlide(
+            R.drawable.help_slide_6,
             "Organise and back up",
-            "Manage sources and tag groups from the menu. Options control how titles display. Backup and Restore save everything under Documents/FoodFez."
+            "The ⋮ menu covers Manage tags, Manage sources, Rescan, Backup, Restore, Options, Help, and About."
         )
     )
     val pagerState = rememberPagerState(pageCount = { slides.size })

@@ -1,83 +1,46 @@
 0.85
-
-Alpha Release
+Alpha release
 
 0.86
-
-Change cooking time to a dropdown selection and updated timing to more manageable blocks
-Add cooking method filter as a dropdown using an icon
-Added confirmation popup for menu item edit changes reached from text view
-Clicking on a source in the source menu makes that source the filter and returns back to the main list
-Added option to Filter favourites to top, for automatic list updates when heart is clicked
-Updated icon to have a white background
+Cooking time & method filters
+Favourites-to-top option
+Source tap filters the main list
 
 0.87
-
-Improve source title detection from book cover OCR using text size and position
+Smarter book-cover title OCR
 
 0.88
-
-Add an option to delete empty sources
-Page number fields use a numeric keypad and only accepts digits
-Add source guesses the name from the cover picture using the title finder
-List view shows a method icon before cooking time
-Add-by-source includes a cooking method dropdown when saving each recipe
-Page number detection uses header/footer/side margins with side-band rotation OCR
+Source & page-number OCR improvements
+Method icon on list rows
+Delete empty sources
 
 0.89
-
-Add Slow Cooker as a cooking method with its own icon
-Replace method filter Other with None (shopping-bag icon); list shows it when no method is set
-Remember list filters when opening a recipe and returning
-Recipe titles are taken from the top third of the page using OCR layout (size + position)
-Options include picture rotation (No rotation / Always Portrait / Always Landscape); default Always Portrait
-Camera captures use an in-app confirm step with Rotate 90°, Retry, and OK
-Rename Add by source to Add by new source
+More cooking methods (Slow Cooker, None)
+Remember list filters
+Better recipe-title OCR
+Picture rotation options & camera confirm
 
 0.90
-
-About page credits the app icon to Happy toast with a link
-List filter row has a search icon for free-text recipe title search (with Clear; cleared by Clear filters)
-Overflow menu includes Manage sources; book icon removed from the list filter row
-Source and max-time filters are book and stopwatch icon chips like the other list filters
-Source filter allows multi-select; dropdown shows source icons and uses Any instead of All
-Source and max-time filter chips use outlined icons (chip surround kept)
-Add Pressure Cooker as a cooking method with its own icon
+Title search and multi-select source filters
+Pressure Cooker method
+Manage sources in the overflow menu
 
 0.91
-
-IngredientsParser finds ingredient blocks from OCR layout (vertical lists, multi-line spacing, bullet dividers); fixtures cover recipes/ingrediants samples
-Opening a recipe shows the text details first (image via the top-bar toggle)
-Recipe details page: name, food icon, time/method, parsed ingredients list, then full text
-IngredientsParser ignores page/diet badges and OCR junk lead-ins (bare numbers, "130 DF", "80: …", "338 NAN", "0OOK:AHR")
-Rescan shows a progress bar with done/total count
-Ingredients list survives method/intro-first OCR order after rescan
-Recipe image zoom/pan is kept when switching to details and back
-Ingredients clustering no longer cuts lists mid-way (e.g. Thicc Chicken after yoghurt)
-Stray OCR middots no longer force the whole page through bullet splitting
-Thicc Chicken page OCR yields all 12 ingredients (bare teaspoon/tablespoon + fresh basil)
-Rescan rebuilds fullText from OCR layout (left column then right) for two-column pages
-About page shows the APK build date/time
-Rescan stores a layout-parsed ingredients list; details prefers that over live fullText parse
+Parsed ingredients & recipe details view
+Layout-aware OCR / rescan (two-column pages)
+Rescan progress & build time on About
 
 0.92
+Shopping list (mark recipes, collate ingredients, tick/copy/clear)
+Food tags from ingredients only (ignore “… stock”)
 
-Shopping trolley on list rows (between edit and heart) marks recipes for shopping; cart in the top bar opens a collated ingredient tick list with remembered checks
-Shopping list rows are tighter; copy icon pastes the list as plain text (one item per line)
-Food tags are matched from the ingredients list only; "chicken stock" (and similar) does not count as that food
-List row edit / trolley / heart icons are more compact vertically
-Shopping list has a clear action (with confirm) that removes every marked recipe
+0.99
+Real screenshot help screens
+
+1.00
+About version tracks the build
 
 TODO
-
-Better help menus
 Allow Copy of displayed full text
 +Ingredients to edit menu
 +On add: add time dropdown selection box
-
-
-
-
-
-
-
