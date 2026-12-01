@@ -2,19 +2,24 @@
 
 Android recipe organiser that builds a local library from pictures of recipe pages.
 
-## Features (v0.1)
+## Features
 
-- Add recipes from a picture (photo picker / file browse) or paste from the clipboard
-- Copies each picture into a local `FoodFez` folder (prefers `Documents/FoodFez`, otherwise app Documents)
-- Saves metadata beside the image as JSON: name, reference, full text, tags
-- OCR via ML Kit; parser suggests name, page reference, ingredient tags, and time in 30-minute blocks
-- Filter list by common tags (Chicken, Beef, Salmon, Rice, Potato, Pasta — editable)
-- Help screen that cycles through replaceable slides
-- Placeholder fez icon you can replace
-
-## Sample picture
-
-A sample cookbook page lives in `foods/20260912_192550.jpg` for manual testing on a device/emulator.
+Build a local recipe library from photos (gallery, files, camera, or clipboard)
+OCR extracts recipe title, page number, cooking time, and tags
+Add a single recipe or add pages under a new/existing source (e.g. a cookbook)
+Optional food picture for list thumbnails
+Recipe details view with parsed ingredients and full OCR text
+Pinch-zoom recipe page image (zoom kept when switching to details)
+Filter by source, cooking method, max time, favourites, search, and tag groups
+List filters are remembered when you open a recipe and return
+Favourites (heart) with optional “favourites to top”
+Shopping list: mark recipes with a trolley, collate ingredients, tick items, copy, and clear
+Food tags matched from the ingredients list only (e.g. “chicken stock” is not tagged as chicken)
+Cooking methods including oven, air fryer, grill, slow cooker, pressure cooker, and more
+Manage sources and tags; rescan all recipes with a progress bar
+Backup and restore under Documents/FoodFez
+Options for title display style and picture rotation
+In-app camera confirm with rotate / retry / OK
 
 ## Open in Android Studio
 
@@ -22,12 +27,10 @@ A sample cookbook page lives in `foods/20260912_192550.jpg` for manual testing o
 2. Let Gradle sync (SDK path is in `local.properties`)
 3. Run on a phone or emulator (API 26+)
 
-## Replaceables
+## Download
 
-| What | Where |
-|------|--------|
-| App icon | `app/src/main/res/drawable/ic_launcher_foreground.xml` and `mipmap-*` |
-| Help slides | `app/src/main/res/drawable/help_slide_1.xml` … `_3.xml` (swap for PNG/JPG drawables) |
+Ready made build is available here:
+https://drive.google.com/file/d/1D3nOndLwijJJM9RL92vLthHuu_eOar83/view?usp=drive_link
 
 ## Storage layout
 
